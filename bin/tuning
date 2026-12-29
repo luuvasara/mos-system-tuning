@@ -302,8 +302,8 @@ keep() {
 apply() {
 	local f was got
 	f=$(key_file "$1") was=$(read_key "$1")
-	[ "$was" != "$2" ] || return 0
 	[ -n "$(before_value "$1")" ] || echo "$1 $was" >>"$BEFORE"
+	[ "$was" != "$2" ] || return 0
 	if ! write_sys "$f" "$2"; then
 		got=$(read_key "$1")
 		[ "$got" = "$was" ] || write_sys "$f" "$was"

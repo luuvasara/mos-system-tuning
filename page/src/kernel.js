@@ -42,7 +42,7 @@ export const KNOWN = [
   },
   {
     key: 'vm.swappiness', title: 'Use of swap (0 to 200)',
-    why: 'How cheap the kernel thinks swapping is against re-reading files: lower swaps less. Matters only with swap; with swap in memory (zram) values above 100 can make sense.',
+    why: 'Swap is disk space or compressed memory used when memory is full. This is how cheap the kernel thinks swapping is against re-reading files: lower swaps less. Matters only with swap; with swap in memory (zram) values above 100 can make sense.',
     source: 'Linux kernel documentation', url: vm,
   },
 ];

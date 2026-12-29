@@ -35,6 +35,8 @@ kernel modules loaded at start.
 
 ## Kernel values and modules
 
+"MOS's value" is what the kernel had before this plugin first changed it since the last start, so a line of your own in `pre-start.sh` or in `sysctl.d` counts as part of it. Keys of network devices with a dot in the name (ex. a VLAN `eth0.100`) cannot be set here.
+
 - A few values by name (ex. `fs.inotify.max_user_watches`, `vm.max_map_count`, `vm.overcommit_memory`), each with when to
   change it, its source and MOS's value; any other by its name. Empty means leave as is.
 - Applied at once and read back. A value the kernel does not take is not kept.

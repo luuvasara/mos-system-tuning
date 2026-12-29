@@ -228,8 +228,12 @@ is "kernel set: the value from before is told" "$(j '.values[0] | "\(.now) \(.sa
 run kernel set vm.swappiness 20
 is "kernel set again: the first value stays the one from before" "$(j '.values[0].before') $(kept)" "60 vm.swappiness = 20;"
 run kernel set net.ipv4.tcp_rmem "4096  131072 16777216"
-is "kernel set: a value of several numbers" "$rc $(kept)" "0 net.ipv4.tcp_rmem = 4096 131072 16777216;vm.swappiness = 20;"
+is "kernel set: a value of several numbers" "$rc $(kept)" "0 vm.swappiness = 20;net.ipv4.tcp_rmem = 4096 131072 16777216;"
 is "kernel set: no temporary file left" "$(find "$R/boot/optional/plugins" -type f | wc -l)" 1
+
+kmachine
+run kernel set vm.swappiness 60
+is "kernel set to what is there already: MOS's value is still known" "$(j '.values[0] | "\(.saved) \(.before)"')" "60 60"
 
 for bad in "vm.nothing 1 no-such" "vm..swappiness 1 name" "../x 1 name" "vm/swappiness 1 name" "kernel.core_pattern |/tmp/x program"; do
 	read -r key val why <<<"$bad"
