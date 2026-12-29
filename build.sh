@@ -33,14 +33,14 @@ deb=$name-$version-1+mos-plugin_all.deb
 sed -e "s/^SLUG=.*/SLUG=$name/" -e "s/^TITLE=.*/TITLE='$title'/" bin/tuning >"$tmp/mos-$name"
 tar -cf "$tmp/src.tar" LICENSE -C "$tmp" "mos-$name" page.tar
 on "docker run --rm -i $limits -e N=$name -e V=$version -e E=$epoch -e D=$deb $debian sh -euc 'mkdir /w; cd /w; tar x
-		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-$N root/var/www/mos-plugins
-		cp mos-$N root/usr/bin/plugins/
-		tar -xf page.tar; cp -R dist/$N root/var/www/mos-plugins/
-		cp LICENSE root/usr/share/doc/mos-$N/copyright
-		printf \"%s\\n\" \"Package: mos-$N\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: System settings MOS has no page for, kept over restarts\" >root/DEBIAN/control
+		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-\$N root/var/www/mos-plugins
+		cp mos-\$N root/usr/bin/plugins/
+		tar -xf page.tar; cp -R dist/\$N root/var/www/mos-plugins/
+		cp LICENSE root/usr/share/doc/mos-\$N/copyright
+		printf \"%s\\n\" \"Package: mos-\$N\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: System settings MOS has no page for, kept over restarts\" >root/DEBIAN/control
 		find root -type d -exec chmod 755 {} +
 		find root -type f -exec chmod 644 {} +
-		chmod 755 root/usr/bin/plugins/mos-$N
+		chmod 755 root/usr/bin/plugins/mos-\$N
 		find root -exec touch -h -d @\$E {} +
 		SOURCE_DATE_EPOCH=\$E DPKG_DEB_THREADS_MAX=1 dpkg-deb --root-owner-group -Zxz --build root \$D >&2
 		cat \$D'" <"$tmp/src.tar" >"dist/$deb"
