@@ -1,19 +1,20 @@
 #!/bin/bash
-# Functions MOS calls for the System Tuning plugin.
+# Functions MOS calls for this plugin. mos_start runs before pools, Docker and virtual machines.
+P=/usr/bin/plugins/mos-system-tuning
 
 mos_start() {
-	/usr/bin/plugins/mos-system-tuning start
+	"$P" start
 }
 
 install() {
-	/usr/bin/plugins/mos-system-tuning start
+	"$P" start
 }
 
 plugin_update() {
-	/usr/bin/plugins/mos-system-tuning start
+	"$P" start
 }
 
-# Takes away only what the plugin wrote; a limit somebody else set stays.
+# Takes away only what the plugin wrote; a value somebody else set stays.
 uninstall() {
-	/usr/bin/plugins/mos-system-tuning remove
+	"$P" remove
 }

@@ -3,7 +3,7 @@
   <div class="field">
     <div class="name">{{ label }}</div>
     <div class="control"><slot /></div>
-    <div class="note text-medium-emphasis">{{ note }}</div>
+    <div class="note text-medium-emphasis"><slot name="note">{{ note }}</slot></div>
   </div>
 </template>
 
@@ -20,7 +20,7 @@ defineProps({ label: String, note: String });
   padding: 8px 0;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
-.name { font-weight: 500; }
+.name { font-weight: 500; overflow-wrap: anywhere; }
 .note { font-size: 0.8125rem; }
 @media (max-width: 960px) {
   .field { grid-template-columns: minmax(0, 1fr); }

@@ -1,9 +1,10 @@
-# System Tuning for MOS: limit the ZFS ARC memory (zfs_arc_max)
+# System Tuning for MOS: ZFS ARC memory limit (zfs_arc_max), sysctl and kernel modules at start
 
 A plugin for a [MOS](https://github.com/ich777/mos-releases) NAS server: system settings MOS has no page for, kept over
-restarts. Each stays as MOS has it until you set it. The first one is the memory limit of the ZFS cache (ARC).
+restarts. Each stays as MOS has it until you set it: the memory limit of the ZFS cache (ARC), kernel values (sysctl) and
+kernel modules loaded at start.
 
-## What it shows
+## ZFS cache: what it shows
 
 - The memory the ZFS cache uses now and its present limit, and where the limit comes from.
 - The hit rate: the share of reads answered from memory, counted since ZFS was loaded.
@@ -23,7 +24,7 @@ restarts. Each stays as MOS has it until you set it. The first one is the memory
   [OpenZFS manual](https://openzfs.github.io/openzfs-docs/man/v2.4/4/zfs.4.html) says it shrinks only under memory
   pressure.
 
-## What it writes
+## ZFS cache: what it writes
 
 - `/sys/module/zfs/parameters/zfs_arc_max`, for now.
 - `/boot/optional/modprobe.d/zz-mos-system-tuning.conf` (and its copy in `/etc/modprobe.d`), for the next start. MOS copies
@@ -31,6 +32,23 @@ restarts. Each stays as MOS has it until you set it. The first one is the memory
   are never changed.
 - A limit that your own file or a command set is shown, and replaced only if you tick "Replace it".
 - "Automatic" and uninstall remove the plugin's files and put back at once your own file's value, or else ZFS's default.
+
+## Kernel values and modules
+
+- A few values by name (ex. `fs.inotify.max_user_watches`, `vm.max_map_count`, `vm.overcommit_memory`), each with when to
+  change it, its source and MOS's value; any other by its name. Empty means leave as is.
+- Applied at once and read back. A value the kernel does not take is not kept.
+- Modules to load at start (ex. `ntsync`).
+- Both are applied at every start **before pools, Docker and virtual machines**, modules first.
+- Refused: values that name a program the kernel would run (ex. `kernel.core_pattern`) and `vm.nr_hugepages`, which MOS
+  sets itself from the virtual machine settings.
+- "Leave as is" and uninstall put back at once what was there before. A value changed by hand since stays. A loaded module
+  stays until the next restart.
+
+### Undo from the stick
+
+Everything set here is one text file on the MOS stick: `optional/plugins/system-tuning/kernel.conf`. If the server no longer
+starts properly after a change, put the stick into another computer and delete the file, or just the line.
 
 ## Install
 

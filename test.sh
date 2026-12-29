@@ -19,9 +19,9 @@ printf 'FROM %s\nRUN apt-get update -qq && apt-get install -qq -y --no-install-r
 on "docker build -q $limits -t $image -" <"$tmp/Dockerfile" >/dev/null
 
 # Each archive is made first: in a pipe a failed tar would go unnoticed.
-tar -cf "$tmp/src.tar" bin test functions maintainer.json plugins build.sh test.sh
+tar -cf "$tmp/src.tar" bin test functions maintainer.json plugins page/plugin.config.js build.sh test.sh
 on "docker run --rm -i $limits $image sh -euc 'mkdir /w; cd /w; tar x
-		shellcheck -S warning bin/mos-system-tuning functions build.sh test.sh test/run.sh
+		shellcheck -S warning bin/tuning functions build.sh test.sh test/run.sh
 		for f in maintainer.json plugins/*.json; do jq -e . \$f >/dev/null; done
 		bash test/run.sh'" <"$tmp/src.tar"
 

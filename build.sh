@@ -13,6 +13,10 @@ limits="--memory=1500m --memory-swap=1500m"
 version=$(sed -n "s/^ *version: '\([0-9]*\.[0-9]*\.[0-9]*\)',$/\1/p" page/plugin.config.js)
 [ -n "$version" ] || { echo "page/plugin.config.js needs a version N.N.N" >&2; exit 1; }
 epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
+# The name is chosen in page/plugin.config.js only; the package and the program take it from there.
+name=$(sed -n "s/^ *name: '\([a-z0-9-]*\)',$/\1/p" page/plugin.config.js)
+title=$(sed -n "s/^ *displayName: '\([A-Za-z0-9 ]*\)',$/\1/p" page/plugin.config.js)
+[ -n "$name" ] && [ -n "$title" ] || { echo "page/plugin.config.js needs a name and a displayName" >&2; exit 1; }
 mkdir -p dist
 tmp=$(mktemp -d dist/build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
@@ -25,17 +29,18 @@ on() { # a command, here or on the build host
 tar -cf "$tmp/page-src.tar" page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src
 on "docker run --rm -i $limits $node sh -euc 'mkdir /w; cd /w; tar x; cd page; npm ci --no-audit --no-fund >&2; npm run build >&2; tar c dist'" <"$tmp/page-src.tar" >"$tmp/page.tar"
 
-deb=system-tuning-$version-1+mos-plugin_all.deb
-tar -cf "$tmp/src.tar" LICENSE bin -C "$tmp" page.tar
-on "docker run --rm -i $limits -e V=$version -e E=$epoch -e D=$deb $debian sh -euc 'mkdir /w; cd /w; tar x
-		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-system-tuning root/var/www/mos-plugins
-		cp bin/mos-system-tuning root/usr/bin/plugins/
-		tar -xf page.tar; cp -R dist/system-tuning root/var/www/mos-plugins/
-		cp LICENSE root/usr/share/doc/mos-system-tuning/copyright
-		printf \"%s\\n\" \"Package: mos-system-tuning\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: Limit of the ZFS cache (ARC) on a MOS server\" >root/DEBIAN/control
+deb=$name-$version-1+mos-plugin_all.deb
+sed -e "s/^SLUG=.*/SLUG=$name/" -e "s/^TITLE=.*/TITLE='$title'/" bin/tuning >"$tmp/mos-$name"
+tar -cf "$tmp/src.tar" LICENSE -C "$tmp" "mos-$name" page.tar
+on "docker run --rm -i $limits -e N=$name -e V=$version -e E=$epoch -e D=$deb $debian sh -euc 'mkdir /w; cd /w; tar x
+		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-$N root/var/www/mos-plugins
+		cp mos-$N root/usr/bin/plugins/
+		tar -xf page.tar; cp -R dist/$N root/var/www/mos-plugins/
+		cp LICENSE root/usr/share/doc/mos-$N/copyright
+		printf \"%s\\n\" \"Package: mos-$N\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: System settings MOS has no page for, kept over restarts\" >root/DEBIAN/control
 		find root -type d -exec chmod 755 {} +
 		find root -type f -exec chmod 644 {} +
-		chmod 755 root/usr/bin/plugins/mos-system-tuning
+		chmod 755 root/usr/bin/plugins/mos-$N
 		find root -exec touch -h -d @\$E {} +
 		SOURCE_DATE_EPOCH=\$E DPKG_DEB_THREADS_MAX=1 dpkg-deb --root-owner-group -Zxz --build root \$D >&2
 		cat \$D'" <"$tmp/src.tar" >"dist/$deb"

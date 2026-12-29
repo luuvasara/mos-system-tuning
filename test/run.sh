@@ -42,11 +42,19 @@ run() {
 	out=$(
 		export ZM_ROOT=$R PATH="$T/stub:$PATH"
 		# shellcheck disable=SC1091
-		. bin/mos-system-tuning
+		. bin/tuning
 		write_param() {
 			echo "$1" >"$P"
 			[ -f "$T/deaf" ] && return 0
 			if [ "$1" != 0 ] && [ "$1" -gt "$(awk '$1 == "c_min" {print $3}' "$A")" ] && [ "$1" -lt $((32 * G)) ]; then setk c_max "$1"; fi
+		}
+		# a kernel that refuses "nonsense" and takes 999 as 100
+		write_sys() {
+			case $2 in
+			nonsense) return 1 ;;
+			999) echo 100 >"$1" ;;
+			*) echo "$2" >"$1" ;;
+			esac
 		}
 		main "$@" 2>"$T/err"
 	)
@@ -56,7 +64,7 @@ run() {
 j() { jq -r "$1" <<<"$out" 2>/dev/null; }
 
 machine
-run status
+run zfs status
 is "status: answers" "$rc" 0
 is "status: ZFS is there" "$(j .zfs)" loaded
 is "status: what ZFS uses, its limit, hits, misses" "$(j '"\(.size) \(.c_max) \(.hits) \(.misses)"')" "$((5 * G)) $((31 * G)) 900 100"
@@ -66,70 +74,70 @@ is "status: ZFS's own default, 2.4" "$(j .default)" $((31 * G))
 is "status: nothing saved, no other file" "$(j '"\(.saved) \(.other)"')" "0 null"
 is "status: no pool, no suggestion" "$(j .suggested)" 0
 printf '%s\n%s\n' $((2 * 1024 * G)) $((1024 * G / 2)) >"$T/pools"
-run status
+run zfs status
 is "status: suggestion is 2 GiB + 1 GiB per started TiB (2.5 TiB)" "$(j '"\(.suggested) \(.pool_bytes)"')" "$((5 * G)) $((2560 * G))"
 echo $((100 * 1024 * G)) >"$T/pools"
-run status
+run zfs status
 is "status: suggestion is never above half the memory" "$(j .suggested)" $((16 * G))
 echo 2.2.7-1 >"$R/sys/module/zfs/version"
-run status
+run zfs status
 is "status: ZFS 2.2 takes half by default" "$(j .default)" $((16 * G))
 
 machine
 is "control: no file before anything is set" "$([ -e "$OWN" ] && echo there || echo none)" none
-run set $((8 * G))
+run zfs set $((8 * G))
 is "set: accepted" "$rc" 0
 is "set: ZFS has it at once" "$(param) $(cmax)" "$((8 * G)) $((8 * G))"
 is "set: the answer says what ZFS took" "$(j .c_max)" $((8 * G))
 is "set: kept for the next start" "$(grep -v '^#' "$OWN")" "options zfs zfs_arc_max=$((8 * G))"
 is "set: and for a driver loaded later in this start" "$(cmp "$OWN" "$ETC" && echo same)" same
 is "set: no temporary file left" "$(find "$R/boot" "$R/etc" -type f | wc -l)" 2
-run set $((9 * G))
+run zfs set $((9 * G))
 is "set again: our own value needs no confirmation" "$rc $(cmax)" "0 $((9 * G))"
 
 for bad in "$G below" "$((30 * G + 1)) above" "0 whole" "abc whole" "-5 whole" "99999999999999999999 whole" "08 whole"; do
 	machine
-	run set "${bad% *}"
+	run zfs set "${bad% *}"
 	is "set ${bad% *}: refused" "$rc $(param) $(cmax) $([ -e "$OWN" ] && echo file || echo none)" "1 0 $((31 * G)) none"
 	has "set ${bad% *}: says why" "$err" "${bad#* }"
 done
 machine
-run set $((G + 1))
+run zfs set $((G + 1))
 is "control: one byte above the minimum is accepted" "$rc $(cmax)" "0 $((G + 1))"
-run set $((30 * G))
+run zfs set $((30 * G))
 is "control: exactly the highest value is accepted" "$rc $(cmax)" "0 $((30 * G))"
 
 machine
 touch "$T/deaf"
-run set $((8 * G))
+run zfs set $((8 * G))
 is "ZFS ignores the value: an error, nothing kept" "$rc $([ -e "$OWN" ] && echo file || echo none)" "1 none"
 has "and it says what ZFS has" "$err" "$((31 * G))"
 is "and the parameter is as before" "$(param)" 0
 
 machine
 rmdir "$R/boot/optional/modprobe.d" && : >"$R/boot/optional/modprobe.d"
-run set $((8 * G))
+run zfs set $((8 * G))
 is "cannot be written to the stick: an error, applied now" "$rc $(cmax)" "1 $((8 * G))"
 has "and it says that it is not kept" "$err" "not kept"
 
 machine
 echo $((4 * G)) >"$P"
 setk c_max $((4 * G))
-run set $((8 * G))
+run zfs set $((8 * G))
 is "set by hand: not overwritten" "$rc $(param)" "1 $((4 * G))"
 has "set by hand: says so" "$err" "$((4 * G))"
-run auto
+run zfs auto
 is "set by hand: automatic leaves it too" "$rc $(param)" "1 $((4 * G))"
 run start
 is "set by hand: the start step leaves it" "$rc $(param)" "0 $((4 * G))"
 run remove
 is "set by hand: uninstall leaves it" "$rc $(param) $(cmax)" "0 $((4 * G)) $((4 * G))"
-run set $((8 * G)) replace
+run zfs set $((8 * G)) replace
 is "control: with replace it is taken over" "$rc $(cmax)" "0 $((8 * G))"
 
 machine
-run set $((8 * G))
-run auto
+run zfs set $((8 * G))
+run zfs auto
 is "automatic: ZFS's default at once, parameter back to 0" "$rc $(param) $(cmax)" "0 0 $((31 * G))"
 is "automatic: our files are gone" "$(find "$R/boot" "$R/etc" -type f | wc -l)" 0
 
@@ -138,26 +146,26 @@ printf '# mine\noptions zfs zfs_arc_max=%s zfs_txg_timeout=10\noptions zfs zfs_a
 cp "$HIS" "$T/his"
 echo $((6 * G)) >"$P"
 setk c_max $((6 * G))
-run status
+run zfs status
 is "the owner's file is shown" "$(j '"\(.other.file) \(.other.value)"')" "/boot/optional/modprobe.d/zfs.conf $((6 * G))"
-run set $((8 * G))
+run zfs set $((8 * G))
 is "the owner's value is not overwritten unasked" "$rc $(cmax)" "1 $((6 * G))"
 has "and the file is named" "$err" "zfs.conf"
-run set $((8 * G)) replace
+run zfs set $((8 * G)) replace
 is "with replace: ours applies" "$rc $(cmax)" "0 $((8 * G))"
 is "the owner's file is untouched" "$(cmp "$HIS" "$T/his" && echo same)" same
-run auto
+run zfs auto
 is "automatic with an owner's file: their value applies" "$rc $(cmax) $(param)" "0 $((6 * G)) $((6 * G))"
 is "their file is still untouched" "$(cmp "$HIS" "$T/his" && echo same)" same
-run set $((8 * G)) replace
+run zfs set $((8 * G)) replace
 run remove
 is "uninstall: their value back at once, our files gone, theirs kept" "$rc $(cmax) $([ -e "$OWN" ] || [ -e "$ETC" ] && echo ours || echo none) $(cmp "$HIS" "$T/his" && echo same)" "0 $((6 * G)) none same"
 printf 'options zfs zfs_arc_max=%s\n' $((3 * G)) >"$R/boot/optional/modprobe.d/zzz-late.conf"
-run status
+run zfs status
 is "a file that is read after ours is pointed out" "$(j .later)" /boot/optional/modprobe.d/zzz-late.conf
 
 machine
-run set $((8 * G))
+run zfs set $((8 * G))
 echo 0 >"$P"
 setk c_max $((31 * G))
 rm "$ETC"
@@ -167,7 +175,7 @@ machine
 run start
 is "control: nothing saved, the start step changes nothing" "$rc $(param) $(cmax) $(find "$R/boot" "$R/etc" -type f | wc -l)" "0 0 $((31 * G)) 0"
 machine
-run set $((8 * G))
+run zfs set $((8 * G))
 echo 0 >"$P"
 setk c_max $((31 * G))
 touch "$T/deaf"
@@ -176,15 +184,121 @@ has "not taken at start: a notification" "$(cat "$T/notified" 2>&1)" "System Tun
 
 machine
 unload
-run status
+run zfs status
 is "no driver: status says so" "$rc $(j .zfs)" "0 no-module"
-run set $((8 * G))
+run zfs set $((8 * G))
 is "no driver: the limit is kept for when it loads" "$rc $(grep -v '^#' "$OWN")" "0 options zfs zfs_arc_max=$((8 * G))"
 has "no driver: and it says so" "$(j .note)" "driver"
 run start
 is "no driver: the start step is quiet" "$rc" 0
-run auto
+run zfs auto
 is "no driver: back to automatic" "$rc $([ -e "$OWN" ] && echo file || echo none)" "0 none"
+
+# --- kernel values and modules ---
+K=$R/boot/optional/plugins/system-tuning/kernel.conf
+printf '#!/bin/sh\nshift $(($# - 1))\n[ "$1" = missing ] && { echo "modprobe: FATAL: Module missing not found." >&2; exit 1; }\necho "$1" >>"%s/probed"\nmkdir -p "%s/sys/module/$(echo "$1" | tr - _)"\n' "$T" "$R" >"$T/stub/modprobe"
+chmod 755 "$T/stub/modprobe"
+kmachine() {
+	machine
+	rm -f "$T/probed"
+	mkdir -p "$R/proc/sys/vm" "$R/proc/sys/fs/inotify" "$R/proc/sys/net/ipv4" "$R/proc/sys/kernel" "$R/lib/modules"
+	echo 10 >"$R/proc/sys/vm/dirty_background_ratio"
+	echo 60 >"$R/proc/sys/vm/swappiness"
+	echo 524288 >"$R/proc/sys/fs/inotify/max_user_watches"
+	printf '4096\t131072\t6291456\n' >"$R/proc/sys/net/ipv4/tcp_rmem"
+	echo core >"$R/proc/sys/kernel/core_pattern"
+	printf 'Filename\tType\tSize\n' >"$R/proc/swaps"
+}
+v() { cat "$R/proc/sys/$1"; }
+kept() { grep -v '^#' "$K" 2>/dev/null | tr '\n' ';'; }
+
+kmachine
+run kernel status vm.swappiness vm.nothing
+is "kernel status: present value, nothing saved, missing key marked" "$rc $(j '.values[] | "\(.key) \(.present) \(.now) \(.saved) \(.before)"' | tr '\n' ';')" "0 vm.nothing false null null null;vm.swappiness true 60 null 60;"
+is "kernel status: no swap, no module" "$(j '"\(.swap) \(.modules | length)"')" "false 0"
+echo '/dev/zram0 partition 1' >>"$R/proc/swaps"
+run kernel status
+is "kernel status, control: swap is seen" "$(j .swap)" true
+
+kmachine
+run kernel set vm.swappiness 10
+is "kernel set: applied at once" "$rc $(v vm/swappiness)" "0 10"
+is "kernel set: kept" "$(kept)" "vm.swappiness = 10;"
+is "kernel set: the value from before is told" "$(j '.values[0] | "\(.now) \(.saved) \(.before)"')" "10 10 60"
+run kernel set vm.swappiness 20
+is "kernel set again: the first value stays the one from before" "$(j '.values[0].before') $(kept)" "60 vm.swappiness = 20;"
+run kernel set net.ipv4.tcp_rmem "4096  131072 16777216"
+is "kernel set: a value of several numbers" "$rc $(kept)" "0 net.ipv4.tcp_rmem = 4096 131072 16777216;vm.swappiness = 20;"
+is "kernel set: no temporary file left" "$(find "$R/boot/optional/plugins" -type f | wc -l)" 1
+
+for bad in "vm.nothing 1 no-such" "vm..swappiness 1 name" "../x 1 name" "vm/swappiness 1 name" "kernel.core_pattern |/tmp/x program"; do
+	read -r key val why <<<"$bad"
+	kmachine
+	run kernel set "$key" "$val"
+	is "kernel set $key: refused, nothing kept" "$rc $([ -e "$K" ] && echo file || echo none) $(v vm/swappiness) $(v kernel/core_pattern)" "1 none 60 core"
+	case $why in no-such) why="no kernel value" ;; name) why="is written like" ;; esac
+	has "kernel set $key: says why" "$err" "$why"
+done
+kmachine
+run kernel set vm.swappiness $'1\n2'
+is "kernel set: two lines refused" "$rc $(v vm/swappiness)" "1 60"
+run kernel set vm.swappiness ""
+is "kernel set: empty refused" "$rc $(v vm/swappiness)" "1 60"
+
+kmachine
+run kernel set vm.swappiness nonsense
+is "the kernel refuses a value: an error, not kept, value as before" "$rc $([ -e "$K" ] && echo file || echo none) $(v vm/swappiness)" "1 none 60"
+has "and it says what stays" "$err" "stays 60"
+run kernel set vm.swappiness 999
+is "the kernel takes something else: put back, not kept" "$rc $([ -e "$K" ] && echo file || echo none) $(v vm/swappiness)" "1 none 60"
+
+kmachine
+run kernel set vm.swappiness 10
+run kernel unset vm.swappiness
+is "leave as is: the value from before at once, nothing kept" "$rc $(v vm/swappiness) $(kept)" "0 60 "
+run kernel set vm.swappiness 10
+echo 33 >"$R/proc/sys/vm/swappiness"
+run kernel unset vm.swappiness
+is "leave as is after a change by hand: the hand's value stays" "$rc $(v vm/swappiness) $(kept)" "0 33 "
+
+kmachine
+run kernel load ntsync
+is "module: loaded at once and kept" "$rc $(cat "$T/probed") $(kept)" "0 ntsync module ntsync;"
+is "module: status says loaded" "$(j '.modules[] | "\(.name) \(.loaded)"')" "ntsync true"
+run kernel load missing
+is "module that does not load: an error, not kept" "$rc $(kept)" "1 module ntsync;"
+has "and it says why" "$err" "not found"
+run kernel load "a b"
+is "module name with a space: refused" "$rc $(kept)" "1 module ntsync;"
+run kernel load -r
+is "module name that looks like an option: refused" "$rc $(kept)" "1 module ntsync;"
+run kernel forget ntsync
+is "module forgotten: not unloaded now" "$rc $(kept) $([ -d "$R/sys/module/ntsync" ] && echo loaded)" "0  loaded"
+
+# after a restart
+kmachine
+mkdir -p "${K%/*}"
+printf '# by hand\nvm.swappiness = 10\nmodule br-x\nfs.inotify.max_user_watches=1048576\nrubbish\nvm.gone = 1\n' >"$K"
+run start
+is "start: modules and values applied" "$(cat "$T/probed") $(v vm/swappiness) $(v fs/inotify/max_user_watches)" "br-x 10 1048576"
+is "start: one bad line does not stop the rest, and the step succeeds" "$rc" 0
+has "start: says which line" "$err" "rubbish"
+has "start: a notification about what was not applied" "$(cat "$T/notified" 2>&1)" "vm.gone"
+is "start: the file is left as written" "$(grep -c . "$K")" 6
+run kernel status
+is "start: the value from before is recorded" "$(j '.values[] | select(.key=="vm.swappiness") | .before')" 60
+kmachine
+run start
+is "control: no file, the start step changes nothing and is quiet" "$rc $(v vm/swappiness) $([ -e "$T/probed" ] && echo probed) $([ -e "$T/notified" ] && echo told)" "0 60  "
+
+# uninstall
+kmachine
+run kernel set vm.swappiness 10
+run kernel set vm.dirty_background_ratio 5
+echo 7 >"$R/proc/sys/vm/dirty_background_ratio"
+run zfs set $((8 * G))
+run remove
+is "uninstall: our value back, the hand's value stays, both sections gone" "$rc $(v vm/swappiness) $(v vm/dirty_background_ratio) $([ -e "$K" ] || [ -e "$OWN" ] && echo file || echo none)" "0 60 7 none"
 
 # Real kmod: the options of two files reach the module in the order of the file names, and the
 # kernel lets the last one win.
@@ -197,6 +311,13 @@ echo 'options zfs zfs_arc_max=2' >"$T/conf/zz-mos-system-tuning.conf"
 is "kmod: ours comes after zfs.conf" "$(order)" "zfs_arc_max=1 zfs_arc_max=2 "
 mv "$T/conf/zz-mos-system-tuning.conf" "$T/conf/aa.conf"
 is "kmod, control: an earlier name comes first" "$(order)" "zfs_arc_max=2 zfs_arc_max=1 "
+
+# The name is chosen in page/plugin.config.js; the files that must repeat it agree.
+name=$(sed -n "s/^ *name: '\([a-z0-9-]*\)',$/\1/p" page/plugin.config.js)
+title=$(sed -n "s/^ *displayName: '\([A-Za-z0-9 ]*\)',$/\1/p" page/plugin.config.js)
+is "name: the program's own lines agree" "$(grep -E '^(SLUG|TITLE)=' bin/tuning | tr '\n' ' ')" "SLUG=$name TITLE='$title' "
+is "name: the functions file calls it" "$(grep -E '^P=' functions)" "P=/usr/bin/plugins/mos-$name"
+is "name: the hub template agrees" "$(jq -r '"\(.name)|\(.repository)|\(.icon)"' "plugins/$name.json")" "$title|https://github.com/luuvasara/mos-$name|https://raw.githubusercontent.com/luuvasara/mos-$name/main/images/$name.png"
 
 echo "== $pass PASS, $fail FAIL"
 [ "$fail" = 0 ]
