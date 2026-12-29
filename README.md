@@ -1,8 +1,8 @@
 # System Tuning for MOS: ZFS ARC memory limit (zfs_arc_max), sysctl and kernel modules at start
 
-A plugin for a [MOS](https://github.com/ich777/mos-releases) NAS server: system settings MOS has no page for, kept over
-restarts. Each stays as MOS has it until you set it: the memory limit of the ZFS cache (ARC), kernel values (sysctl) and
-kernel modules loaded at start.
+Set the ZFS ARC limit (zfs_arc_max), sysctl kernel values and kernel modules on a
+[MOS](https://github.com/mos-nas/mos-releases) NAS server, from a page in MOS. MOS 0.6.4 has no page for these. Each stays
+as MOS has it until you set it, and what you set is kept over restarts.
 
 ## ZFS cache: what it shows
 
@@ -35,8 +35,6 @@ kernel modules loaded at start.
 
 ## Kernel values and modules
 
-"MOS's value" is what the kernel had before this plugin first changed it since the last start, so a line of your own in `pre-start.sh` or in `sysctl.d` counts as part of it. Keys of network devices with a dot in the name (ex. a VLAN `eth0.100`) cannot be set here.
-
 - A few values by name (ex. `fs.inotify.max_user_watches`, `vm.max_map_count`, `vm.overcommit_memory`), each with when to
   change it, its source and MOS's value; any other by its name. Empty means leave as is.
 - Applied at once and read back. A value the kernel does not take is not kept.
@@ -46,6 +44,8 @@ kernel modules loaded at start.
   sets itself from the virtual machine settings.
 - "Leave as is" and uninstall put back at once what was there before. A value changed by hand since stays. A loaded module
   stays until the next restart.
+
+"MOS's value" is what the kernel had before this plugin first changed it since the last start, so a line of your own in `pre-start.sh` or in `sysctl.d` counts as part of it. Keys of network devices with a dot in the name (ex. a VLAN `eth0.100`) cannot be set here.
 
 ### Undo from the stick
 
@@ -60,4 +60,9 @@ ZFS itself. Nothing is changed at install.
 ## Develop
 
 `./test.sh` runs every test in containers, on a made-up `/proc`, `/sys` and `/boot`. `./build.sh` makes the package.
-GPL-2.0.
+
+## Licence and credits
+
+GPL-2.0, see [LICENSE](LICENSE). The suggested ZFS limit follows the
+[Proxmox VE guide](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#sysadmin_zfs_limit_memory_usage). Each kernel
+value on the page links the document its hint comes from.
