@@ -10,7 +10,7 @@
       <v-card-text>
         <Field v-for="row in list" :key="row.key" :label="row.title">
           <v-text-field :model-value="draft[row.key] ?? row.saved ?? ''" :aria-label="row.key" placeholder="leave as is" persistent-placeholder
-            clearable density="compact" hide-details :disabled="!row.present && !row.saved" @update:model-value="draft[row.key] = $event ?? ''" />
+            clearable density="compact" hide-details :disabled="saving || (!row.present && !row.saved)" @update:model-value="draft[row.key] = $event ?? ''" />
           <div class="text-caption text-medium-emphasis text-break mt-1">{{ facts(row) }}</div>
           <template #note>
             {{ row.why }}
@@ -19,12 +19,12 @@
           </template>
         </Field>
         <Field label="Another value" note="Any kernel value by its name, ex. vm.vfs_cache_pressure and 50. Refused if the kernel does not take it.">
-          <v-text-field v-model="newKey" aria-label="Name of another value" placeholder="name" density="compact" hide-details class="mb-2" />
-          <v-text-field v-model="newValue" aria-label="Its value" placeholder="value" density="compact" hide-details />
+          <v-text-field v-model="newKey" :disabled="saving" aria-label="Name of another value" placeholder="name" density="compact" hide-details class="mb-2" />
+          <v-text-field v-model="newValue" :disabled="saving" aria-label="Its value" placeholder="value" density="compact" hide-details />
         </Field>
         <div class="d-flex flex-wrap align-center ga-3 mt-3">
           <v-btn color="primary" :loading="saving" :disabled="!todo.length" @click="save">Save and apply</v-btn>
-          <v-btn v-if="todo.length" variant="text" @click="discard">Discard changes</v-btn>
+          <v-btn v-if="todo.length" variant="text" :disabled="saving" @click="discard">Discard changes</v-btn>
           <span v-if="todo.length" class="text-medium-emphasis">Changes are not saved yet.</span>
           <span v-else-if="done" role="status">{{ done }}</span>
         </div>
@@ -40,11 +40,11 @@
         <Field v-for="m in status.modules" :key="m.name" :label="m.name" note="Loaded at every start. Removing it here leaves it loaded until the next restart.">
           <div class="d-flex align-center justify-space-between ga-3">
             <span>{{ m.loaded ? 'loaded' : 'not loaded' }}</span>
-            <v-btn size="small" variant="tonal" :aria-label="`Remove ${m.name} from start`" @click="act('forget', m.name)">Remove</v-btn>
+            <v-btn size="small" variant="tonal" :aria-label="`Remove ${m.name} from start`" :disabled="saving" @click="act('forget', m.name)">Remove</v-btn>
           </div>
         </Field>
         <Field label="Add a module" note="Its name, ex. ntsync. It is loaded now; only a module that loads is kept.">
-          <v-text-field v-model="module" aria-label="Module name" placeholder="name" density="compact" hide-details />
+          <v-text-field v-model="module" :disabled="saving" aria-label="Module name" placeholder="name" density="compact" hide-details />
         </Field>
         <v-btn class="mt-3" color="primary" :loading="saving" :disabled="!module.trim()" @click="act('load', module.trim())">Load and keep</v-btn>
       </v-card-text>
@@ -128,7 +128,7 @@ async function act(verb, name) {
   error.value = '';
   try {
     const s = await run('kernel', verb, name);
-    module.value = '';
+    if (verb === 'load') module.value = '';
     await load();
     if (status.value) status.value.note = s.note;
   } catch (e) {

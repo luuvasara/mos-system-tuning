@@ -304,6 +304,42 @@ run zfs set $((8 * G))
 run remove
 is "uninstall: our value back, the hand's value stays, both sections gone" "$rc $(v vm/swappiness) $(v vm/dirty_background_ratio) $([ -e "$K" ] || [ -e "$OWN" ] && echo file || echo none)" "0 60 7 none"
 
+kmachine
+run kernel set vm.swappiness nonsense
+echo 33 >"$R/proc/sys/vm/swappiness"
+run kernel set vm.swappiness 10
+is "a refused first change leaves no value from before" "$(j '.values[0].before')" 33
+
+kmachine
+mkdir -p "$R/proc/sys/net/ipv4"
+: >"$R/proc/sys/net/ipv4/ip_local_reserved_ports"
+run kernel set net.ipv4.ip_local_reserved_ports 8080
+run kernel unset net.ipv4.ip_local_reserved_ports
+is "leave as is: an empty value from before is put back" "$rc $(v net/ipv4/ip_local_reserved_ports)" "0 "
+
+for k in kernel.modules_disabled vm.dirty_bytes; do
+	kmachine
+	echo 0 >"$R/proc/sys/${k//.//}"
+	run kernel set "$k" 1
+	is "kernel set $k: refused, nothing kept" "$rc $([ -e "$K" ] && echo file || echo none) $(v "${k//.//}")" "1 none 0"
+done
+kmachine
+echo 0 >"$R/proc/sys/vm/dirty_background_ratio"
+run kernel set vm.dirty_background_ratio 5
+is "a % value that is set in bytes is left so" "$rc $(v vm/dirty_background_ratio)" "1 0"
+has "and it says why" "$err" "in bytes"
+
+machine
+printf 'options zfs \\\n  zfs_arc_max=%s\n' $((6 * G)) >"$HIS"
+run zfs status
+is "a continued line in the owner's file is read" "$(j .other.value)" $((6 * G))
+machine
+mkdir -p "$R/lib/modprobe.d"
+echo "options zfs zfs_arc_max=$((5 * G))" >"$R/lib/modprobe.d/zfs.conf"
+run zfs set $((8 * G)) replace
+run zfs auto
+is "automatic: a value from /lib/modprobe.d comes back" "$rc $(cmax)" "0 $((5 * G))"
+
 # Real kmod: the options of two files reach the module in the order of the file names, and the
 # kernel lets the last one win.
 mkdir -p "$T/k/lib/modules/6.0.0/kernel" "$T/conf"

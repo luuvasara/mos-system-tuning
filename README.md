@@ -40,8 +40,9 @@ as MOS has it until you set it, and what you set is kept over restarts.
 - Applied at once and read back. A value the kernel does not take is not kept.
 - Modules to load at start (ex. `ntsync`).
 - Both are applied at every start **before pools, Docker and virtual machines**, modules first.
-- Refused: values that name a program the kernel would run (ex. `kernel.core_pattern`) and `vm.nr_hugepages`, which MOS
-  sets itself from the virtual machine settings.
+- Refused: values that name a program the kernel would run (ex. `kernel.core_pattern`); values that cannot be switched back
+  before a restart (ex. `kernel.modules_disabled`); `vm.dirty_bytes` and `vm.dirty_background_bytes` (use the values in %);
+  and `vm.nr_hugepages`, which MOS sets itself from the virtual machine settings.
 - "Leave as is" and uninstall put back at once what was there before. A value changed by hand since stays. A loaded module
   stays until the next restart.
 

@@ -29,7 +29,7 @@ write_param() { echo "$1" >"$PARAM"; }
 
 # the zfs_arc_max of one modprobe file, the last one counts
 value_in() {
-	awk '$1 == "options" && $2 == "zfs" { for (i = 3; i <= NF; i++) if ($i ~ /^zfs_arc_max=[0-9]+$/) v = substr($i, 13) } END { if (v != "") print v }' "$1"
+	sed -e ':a' -e '/\\$/{N;s/\\\n/ /;ba}' "$1" | awk '$1 == "options" && $2 == "zfs" { for (i = 3; i <= NF; i++) if ($i ~ /^zfs_arc_max=[0-9]+$/) v = substr($i, 13) } END { if (v != "") print v }'
 }
 
 # saved: the limit in our own file on the stick, 0 for none
@@ -45,15 +45,17 @@ saved() {
 others() {
 	local d f n v list=
 	OTHER_FILE='' OTHER_VALUE=0 LATER=''
-	for d in "$BOOTD" "$ETCD"; do
+	for d in "$BOOTD" "$ETCD" "$R/run/modprobe.d" "$R/lib/modprobe.d"; do
 		for f in "$d"/*.conf; do
 			[ -f "$f" ] && [ "${f##*/}" != "$NAME" ] && list+="${f##*/}"$'\n'
 		done
 	done
 	while IFS= read -r n; do
 		[ -n "$n" ] || continue
-		f=$BOOTD/$n
-		[ -f "$f" ] || f=$ETCD/$n
+		for d in "$BOOTD" "$ETCD" "$R/run/modprobe.d" "$R/lib/modprobe.d"; do
+			f=$d/$n
+			[ -f "$f" ] && break
+		done
 		v=$(value_in "$f")
 		[ -n "$v" ] || continue
 		OTHER_FILE=${f#"$R"} OTHER_VALUE=$v
@@ -238,6 +240,11 @@ check_key() {
 	case $1 in
 	kernel.core_pattern | kernel.modprobe | kernel.hotplug | kernel.poweroff_cmd | kernel.usermodehelper.* | fs.binfmt_misc.*)
 		die "$1 names a program the kernel runs by itself; this page does not set it." ;;
+	kernel.modules_disabled | kernel.kexec_load_disabled)
+		die "$1 cannot be switched back before a restart, and this page puts values back; set it in pre-start.sh if you mean it." ;;
+	vm.dirty_bytes | vm.dirty_background_bytes) die "$1 replaces the value in % and cannot be put back by itself; use the value in % (the same name ending in _ratio)." ;;
+	vm.dirty_ratio | vm.dirty_background_ratio)
+		[ "$(read_key "$1")" != 0 ] || die "$1 is set in bytes on this machine, by a file or command of your own; this page leaves it so." ;;
 	vm.nr_hugepages) die "MOS sets vm.nr_hugepages itself from the virtual machine settings; set it there." ;;
 	esac
 	[ -f "$(key_file "$1")" ] && read_key "$1" >/dev/null || die "There is no kernel value $1 that can be read on this machine. A module may have to be loaded first."
@@ -265,6 +272,8 @@ entries() {
 }
 saved_value() { entries | awk -v k="$1" '$1 == "value" && $2 == k { sub(/^value [^ ]+ /, ""); v = $0 } END { print v }'; }
 before_value() { [ -f "$BEFORE" ] && awk -v k="$1" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$BEFORE"; }
+has_before() { [ -f "$BEFORE" ] && awk -v k="$1" '$1 == k { found = 1 } END { exit !found }' "$BEFORE"; }
+remember() { has_before "$1" || echo "$1 $2" >>"$BEFORE"; } # KEY VALUE
 
 # keep "value KEY" VALUE | keep "module NAME" | keep "value KEY" (without VALUE: the line goes)
 # Lines written by hand, comments too, stay as long as the file has a setting in it.
@@ -302,15 +311,20 @@ keep() {
 apply() {
 	local f was got
 	f=$(key_file "$1") was=$(read_key "$1")
-	[ -n "$(before_value "$1")" ] || echo "$1 $was" >>"$BEFORE"
-	[ "$was" != "$2" ] || return 0
+	if [ "$was" = "$2" ]; then
+		remember "$1" "$was"
+		return 0
+	fi
 	if ! write_sys "$f" "$2"; then
 		got=$(read_key "$1")
 		[ "$got" = "$was" ] || write_sys "$f" "$was"
 		die "The kernel refused '$2' for $1; it stays $was."
 	fi
 	got=$(read_key "$1")
-	[ "$got" = "$2" ] && return 0
+	if [ "$got" = "$2" ]; then
+		remember "$1" "$was"
+		return 0
+	fi
 	write_sys "$f" "$was"
 	die "The kernel did not take '$2' for $1 (it showed '$got'); put back to $was."
 }
@@ -325,7 +339,7 @@ kernel_status() {
 		present=true now=$(read_key "$k") || present=false
 		saved=$(saved_value "$k") before=$(before_value "$k")
 		# not set here and not changed since the start: what it is now is what MOS has
-		[ -n "$before" ] || [ -n "$saved" ] || before=$now
+		has_before "$k" || [ -n "$saved" ] || before=$now
 		jq -nc --arg key "$k" --argjson present "$present" --arg now "$now" --arg saved "$saved" --arg before "$before" \
 			'def n: if . == "" then null else . end; {key: $key, present: $present, now: ($now | n), saved: ($saved | n), before: ($before | n)}'
 	done)
@@ -364,7 +378,7 @@ kernel_unset() { # KEY
 	saved=$(saved_value "$1") before=$(before_value "$1") now=$(read_key "$1")
 	keep "value $1" || die "$KCONF cannot be written: $1 would be set again at the next start."
 	if [ -n "$saved" ] && [ "$now" = "$saved" ]; then
-		if [ -n "$before" ]; then apply "$1" "$before"; else NOTE="$1 stays $now until the next restart."; fi
+		if has_before "$1"; then apply "$1" "$before"; else NOTE="$1 stays $now until the next restart."; fi
 	fi
 	kernel_status "$1"
 }
@@ -406,7 +420,7 @@ kernel_remove() {
 	while read -r kind rest; do
 		[ "$kind" = value ] || continue
 		k=${rest%% *} v=${rest#* } before=$(before_value "$k")
-		[ -n "$before" ] && [ "$(read_key "$k")" = "$v" ] && (apply "$k" "$before")
+		has_before "$k" && [ "$(read_key "$k")" = "$v" ] && (apply "$k" "$before")
 	done < <(entries)
 	rm -f "$KCONF" || die "Cannot remove $KCONF."
 }

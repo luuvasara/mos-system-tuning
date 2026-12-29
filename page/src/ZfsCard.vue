@@ -38,23 +38,23 @@
     <v-card v-if="status && (status.zfs === 'loaded' || status.saved)">
       <v-card-text>
         <Field label="Limit" note="Automatic is right for most: ZFS may then use nearly all memory and gives it back under pressure. Set a limit if virtual machines or containers run short.">
-          <v-select v-model="mode" aria-label="Limit" :items="modes" density="compact" hide-details @update:model-value="edited = true" />
+          <v-select v-model="mode" :disabled="saving" aria-label="Limit" :items="modes" density="compact" hide-details @update:model-value="edited = true" />
         </Field>
         <template v-if="mode === 'limit'">
           <Field label="At most, GiB" :note="`Between ${lowest(status)} and ${highest(status)} on this machine, ex. 8. Too low and more reads go to the disks: they get slower and spin up more. No data is lost.`">
-            <v-text-field v-model="gib" aria-label="At most, GiB" type="number" step="0.5" :min="lowest(status)" :max="highest(status)" density="compact" hide-details @update:model-value="edited = true" />
+            <v-text-field v-model="gib" :disabled="saving" aria-label="At most, GiB" type="number" step="0.5" :min="lowest(status)" :max="highest(status)" density="compact" hide-details @update:model-value="edited = true" />
           </Field>
           <Field label="Suggested" :note="suggestion(status)">
-            <v-btn v-if="status.suggested" size="small" variant="tonal" @click="useSuggested">Use {{ inGib(status.suggested) }} GiB</v-btn>
+            <v-btn v-if="status.suggested" size="small" variant="tonal" :disabled="saving" @click="useSuggested">Use {{ inGib(status.suggested) }} GiB</v-btn>
             <span v-else>none</span>
           </Field>
         </template>
         <Field v-if="foreign(status)" label="Replace it" :note="`${origin(status)} This page changes it only if you tick this.`">
-          <v-checkbox v-model="replace" aria-label="Replace the limit that was not set on this page" density="compact" hide-details />
+          <v-checkbox v-model="replace" :disabled="saving" aria-label="Replace the limit that was not set on this page" density="compact" hide-details />
         </Field>
         <div class="d-flex flex-wrap align-center ga-3 mt-3">
           <v-btn color="primary" :loading="saving" :disabled="!edited || !!why || (foreign(status) && !replace)" @click="save">Save and apply</v-btn>
-          <v-btn v-if="edited" variant="text" @click="discard">Discard changes</v-btn>
+          <v-btn v-if="edited" variant="text" :disabled="saving" @click="discard">Discard changes</v-btn>
           <span v-if="edited && why" class="text-error">{{ why }}</span>
           <span v-else-if="edited" class="text-medium-emphasis">Changes are not saved yet.</span>
           <span v-else-if="done" role="status">{{ done }}</span>
@@ -82,6 +82,7 @@ const error = ref(''); // of the last save
 const lost = ref(''); // of the last reading
 const done = ref('');
 let timer;
+let latest = 0; // an older answer that arrives late is dropped
 
 const why = computed(() => (mode.value === 'limit' && status.value ? problem(gib.value, status.value) : ''));
 const shrinking = computed(() => status.value?.zfs === 'loaded' && status.value.size > status.value.c_max * 1.01);
@@ -95,12 +96,15 @@ function fill() {
 }
 
 async function load() {
+  const mine = ++latest;
   try {
-    status.value = await run('zfs', 'status');
+    const s = await run('zfs', 'status');
+    if (mine !== latest) return;
+    status.value = s;
     lost.value = '';
     fill();
   } catch (e) {
-    lost.value = e.message;
+    if (mine === latest) lost.value = e.message;
   }
 }
 
@@ -117,12 +121,14 @@ function discard() {
 
 async function save() {
   saving.value = true;
+  latest += 1;
   done.value = '';
   error.value = '';
   try {
     const extra = replace.value ? ['replace'] : [];
     const bytes = String(toBytes(gib.value));
     const s = mode.value === 'limit' ? await run('zfs', 'set', bytes, ...extra) : await run('zfs', 'auto', ...extra);
+    latest += 1;
     status.value = s;
     edited.value = false;
     replace.value = false;
