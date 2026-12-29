@@ -14,7 +14,7 @@
           <div class="text-caption text-medium-emphasis text-break mt-1">{{ facts(row) }}</div>
           <template #note>
             {{ row.why }}
-            <a v-if="row.url" :href="row.url" target="_blank" rel="noopener" class="text-primary">{{ row.source }}</a>
+            <a v-if="row.url" :href="row.url" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline">{{ row.source }}</a>
             <span v-if="row.key === 'vm.swappiness' && !status.swap"> This server has no swap now.</span>
           </template>
         </Field>
