@@ -30,7 +30,7 @@
           {{ size(status.total) }} in all, {{ size(status.available) }} available
         </Field>
         <v-alert v-if="shrinking" type="info" variant="tonal" density="compact" class="mt-3">
-          ZFS still holds more than the new limit. It lets go as it is used, or when programs ask for memory; this can take a while.
+          ZFS still holds more than the limit. According to the OpenZFS manual it may not shrink until programs ask for memory.
         </v-alert>
       </v-card-text>
     </v-card>
