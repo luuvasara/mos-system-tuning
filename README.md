@@ -1,7 +1,7 @@
-# ZFS Memory for MOS: limit the ZFS ARC (zfs_arc_max)
+# System Tuning for MOS: limit the ZFS ARC memory (zfs_arc_max)
 
-A plugin for a [MOS](https://github.com/ich777/mos-releases) NAS server with ZFS pools. MOS has no page for the memory
-limit of the ZFS cache (ARC); this is that page, and nothing else.
+A plugin for a [MOS](https://github.com/ich777/mos-releases) NAS server: system settings MOS has no page for, kept over
+restarts. Each stays as MOS has it until you set it. The first one is the memory limit of the ZFS cache (ARC).
 
 ## What it shows
 
@@ -9,7 +9,7 @@ limit of the ZFS cache (ARC); this is that page, and nothing else.
 - The hit rate: the share of reads answered from memory, counted since ZFS was loaded.
 - The total and available memory (`MemAvailable`; the ZFS cache is not counted in it).
 
-## The one setting
+## The ZFS setting
 
 **Automatic (ZFS decides)** or a limit in GiB.
 
@@ -26,7 +26,7 @@ limit of the ZFS cache (ARC); this is that page, and nothing else.
 ## What it writes
 
 - `/sys/module/zfs/parameters/zfs_arc_max`, for now.
-- `/boot/optional/modprobe.d/zz-mos-zfs-memory.conf` (and its copy in `/etc/modprobe.d`), for the next start. MOS copies
+- `/boot/optional/modprobe.d/zz-mos-system-tuning.conf` (and its copy in `/etc/modprobe.d`), for the next start. MOS copies
   that folder at every start; modprobe reads the files by name, so this one comes after your `zfs.conf` and wins. Your files
   are never changed.
 - A limit that your own file or a command set is shown, and replaced only if you tick "Replace it".

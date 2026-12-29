@@ -2,7 +2,7 @@
 # Builds the plugin's .deb in containers; the same commit gives the same bytes.
 #   ./build.sh
 # BUILD_HOST=user@host builds there over SSH; BUILD_WRAP goes before docker.
-# Writes dist/zfs-memory-VERSION-1+mos-plugin_all.deb and its .md5.
+# Writes dist/system-tuning-VERSION-1+mos-plugin_all.deb and its .md5.
 set -eu
 cd "$(dirname "$0")"
 node=node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
@@ -25,17 +25,17 @@ on() { # a command, here or on the build host
 tar -cf "$tmp/page-src.tar" page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src
 on "docker run --rm -i $limits $node sh -euc 'mkdir /w; cd /w; tar x; cd page; npm ci --no-audit --no-fund >&2; npm run build >&2; tar c dist'" <"$tmp/page-src.tar" >"$tmp/page.tar"
 
-deb=zfs-memory-$version-1+mos-plugin_all.deb
+deb=system-tuning-$version-1+mos-plugin_all.deb
 tar -cf "$tmp/src.tar" LICENSE bin -C "$tmp" page.tar
 on "docker run --rm -i $limits -e V=$version -e E=$epoch -e D=$deb $debian sh -euc 'mkdir /w; cd /w; tar x
-		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-zfs-memory root/var/www/mos-plugins
-		cp bin/mos-zfs-memory root/usr/bin/plugins/
-		tar -xf page.tar; cp -R dist/zfs-memory root/var/www/mos-plugins/
-		cp LICENSE root/usr/share/doc/mos-zfs-memory/copyright
-		printf \"%s\\n\" \"Package: mos-zfs-memory\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: Limit of the ZFS cache (ARC) on a MOS server\" >root/DEBIAN/control
+		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-system-tuning root/var/www/mos-plugins
+		cp bin/mos-system-tuning root/usr/bin/plugins/
+		tar -xf page.tar; cp -R dist/system-tuning root/var/www/mos-plugins/
+		cp LICENSE root/usr/share/doc/mos-system-tuning/copyright
+		printf \"%s\\n\" \"Package: mos-system-tuning\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: Limit of the ZFS cache (ARC) on a MOS server\" >root/DEBIAN/control
 		find root -type d -exec chmod 755 {} +
 		find root -type f -exec chmod 644 {} +
-		chmod 755 root/usr/bin/plugins/mos-zfs-memory
+		chmod 755 root/usr/bin/plugins/mos-system-tuning
 		find root -exec touch -h -d @\$E {} +
 		SOURCE_DATE_EPOCH=\$E DPKG_DEB_THREADS_MAX=1 dpkg-deb --root-owner-group -Zxz --build root \$D >&2
 		cat \$D'" <"$tmp/src.tar" >"dist/$deb"

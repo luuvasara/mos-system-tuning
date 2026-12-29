@@ -18,8 +18,8 @@ chmod 755 "$T"/stub/*
 R=$T/root
 P=$R/sys/module/zfs/parameters/zfs_arc_max
 A=$R/proc/spl/kstat/zfs/arcstats
-OWN=$R/boot/optional/modprobe.d/zz-mos-zfs-memory.conf
-ETC=$R/etc/modprobe.d/zz-mos-zfs-memory.conf
+OWN=$R/boot/optional/modprobe.d/zz-mos-system-tuning.conf
+ETC=$R/etc/modprobe.d/zz-mos-system-tuning.conf
 HIS=$R/boot/optional/modprobe.d/zfs.conf
 
 # a machine with 32 GiB, ZFS 2.4.4 loaded, nothing set
@@ -42,7 +42,7 @@ run() {
 	out=$(
 		export ZM_ROOT=$R PATH="$T/stub:$PATH"
 		# shellcheck disable=SC1091
-		. bin/mos-zfs-memory
+		. bin/mos-system-tuning
 		write_param() {
 			echo "$1" >"$P"
 			[ -f "$T/deaf" ] && return 0
@@ -172,7 +172,7 @@ echo 0 >"$P"
 setk c_max $((31 * G))
 touch "$T/deaf"
 run start
-has "not taken at start: a notification" "$(cat "$T/notified" 2>&1)" "ZFS Memory"
+has "not taken at start: a notification" "$(cat "$T/notified" 2>&1)" "System Tuning"
 
 machine
 unload
@@ -193,9 +193,9 @@ mkdir -p "$T/k/lib/modules/6.0.0/kernel" "$T/conf"
 PATH="$PATH:/usr/sbin:/sbin" depmod -b "$T/k" 6.0.0 2>"$T/depmod.log"
 order() { PATH="$PATH:/usr/sbin:/sbin" modprobe -d "$T/k" -S 6.0.0 -C "$T/conf" --show-depends zfs 2>&1 | grep -o 'zfs_arc_max=[0-9]*' | tr '\n' ' '; }
 echo 'options zfs zfs_arc_max=1' >"$T/conf/zfs.conf"
-echo 'options zfs zfs_arc_max=2' >"$T/conf/zz-mos-zfs-memory.conf"
+echo 'options zfs zfs_arc_max=2' >"$T/conf/zz-mos-system-tuning.conf"
 is "kmod: ours comes after zfs.conf" "$(order)" "zfs_arc_max=1 zfs_arc_max=2 "
-mv "$T/conf/zz-mos-zfs-memory.conf" "$T/conf/aa.conf"
+mv "$T/conf/zz-mos-system-tuning.conf" "$T/conf/aa.conf"
 is "kmod, control: an earlier name comes first" "$(order)" "zfs_arc_max=2 zfs_arc_max=1 "
 
 echo "== $pass PASS, $fail FAIL"

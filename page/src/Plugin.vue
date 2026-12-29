@@ -1,20 +1,21 @@
 <template>
   <v-container class="pa-0">
     <v-alert v-if="error || lost" type="error" variant="tonal" class="mb-4">{{ error || lost }}</v-alert>
-    <v-alert v-if="status?.zfs === 'no-module'" type="warning" variant="tonal" class="mb-4">
-      The ZFS driver is not loaded, so there is nothing to read. Install the OpenZFS Driver from the MOS hub, or restart after a
-      MOS update. A limit saved here applies when the driver loads.
-    </v-alert>
+    <p class="mb-4 text-medium-emphasis">System settings MOS has no page for, kept over restarts. Each one stays as MOS has it until you set it.</p>
     <v-alert v-if="status?.later" type="warning" variant="tonal" class="mb-4">
       {{ status.later }} also sets this limit and is read after this plugin's file, so it wins at the next start.
     </v-alert>
 
     <v-card v-if="status" class="mb-4">
       <v-card-title class="text-wrap">
-        ZFS memory
+        Memory for the ZFS cache
         <Help text="ZFS keeps data it has read in memory (the ARC) to answer the next read without the disks. It gives memory back when programs need it, but not always fast enough, ex. for a virtual machine that is starting." />
       </v-card-title>
-      <v-card-text>
+      <v-card-text v-if="status.zfs !== 'loaded'">
+        ZFS is not installed or its driver is not loaded, so there is nothing to set here. The OpenZFS Driver in the MOS hub
+        installs it.<template v-if="status.saved"> Your limit of {{ size(status.saved) }} is kept and applies when the driver loads.</template>
+      </v-card-text>
+      <v-card-text v-else>
         <template v-if="status.zfs === 'loaded'">
           <Field label="ZFS uses now" note="Memory the cache holds at this moment. It grows as you read, up to the limit.">
             {{ size(status.size) }}
@@ -35,7 +36,7 @@
       </v-card-text>
     </v-card>
 
-    <v-card v-if="status">
+    <v-card v-if="status && (status.zfs === 'loaded' || status.saved)">
       <v-card-text>
         <Field label="Limit" note="Automatic is right for most: ZFS may then use nearly all memory and gives it back under pressure. Set a limit if virtual machines or containers run short.">
           <v-select v-model="mode" aria-label="Limit" :items="modes" density="compact" hide-details @update:model-value="edited = true" />

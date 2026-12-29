@@ -1,5 +1,5 @@
 {
-  "name": "mos-zfs-memory-page",
+  "name": "mos-system-tuning-page",
   "private": true,
   "version": "0.0.0",
   "type": "module",

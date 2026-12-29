@@ -1,6 +1,6 @@
 #!/bin/bash
 # The limit of the ZFS cache (ARC): the module parameter zfs_arc_max. No daemon.
-#   mos-zfs-memory status | set BYTES [replace] | auto [replace] | start | remove
+#   mos-system-tuning status | set BYTES [replace] | auto [replace] | start | remove
 # status, set and auto answer in JSON for the page; errors are one line on stderr.
 # A value that is not ours (set by hand or by another file) is replaced only with "replace".
 # OpenZFS 2.4 ignores a value it does not accept without an error, so every write is read back.
@@ -8,7 +8,7 @@ set -u
 R=${ZM_ROOT:-} # tests point this at a made-up tree
 PARAM=$R/sys/module/zfs/parameters/zfs_arc_max
 STATS=$R/proc/spl/kstat/zfs/arcstats
-NAME=zz-mos-zfs-memory.conf
+NAME=zz-mos-system-tuning.conf
 BOOTD=$R/boot/optional/modprobe.d # MOS copies this to /etc/modprobe.d at every start
 ETCD=$R/etc/modprobe.d
 GIB=1073741824
@@ -107,7 +107,7 @@ put() {
 	local d=${1%/*} tmp
 	mkdir -p "$d" || return 1
 	tmp=$d/.$NAME.$$
-	{ printf '# Written by the MOS plugin ZFS Memory. Removed by "Automatic" and by uninstall.\noptions zfs zfs_arc_max=%s\n' "$2" >"$tmp" &&
+	{ printf '# Written by the MOS plugin System Tuning. Removed by "Automatic" and by uninstall.\noptions zfs zfs_arc_max=%s\n' "$2" >"$tmp" &&
 		sync "$tmp" && mv -f "$tmp" "$1"; } || { rm -f "$tmp"; return 1; }
 	sync "$d"
 }
@@ -189,7 +189,7 @@ start() {
 		return 0
 	fi
 	[ "$(stat_of c_max)" = "$v" ] && return 0
-	(live "$v") || notify -t "ZFS Memory" -m "The saved limit of $v bytes was not taken by ZFS. Open the plugin page and set it again." -p warning
+	(live "$v") || notify -t "System Tuning" -m "The saved limit of $v bytes was not taken by ZFS. Open the plugin page and set it again." -p warning
 }
 
 remove() {
@@ -204,7 +204,7 @@ remove() {
 main() {
 	PATH=$PATH:/usr/local/bin:/usr/sbin:/sbin
 	if [ "${1:-}" != status ]; then
-		mkdir -p "$R/run" && exec 8>"$R/run/mos-zfs-memory.lock" && flock -w 20 8 || die "Another change is going on. Try again."
+		mkdir -p "$R/run" && exec 8>"$R/run/mos-system-tuning.lock" && flock -w 20 8 || die "Another change is going on. Try again."
 	fi
 	case ${1:-} in
 	status) status ;;
@@ -212,7 +212,7 @@ main() {
 	auto) automatic "${2:-}" && status ;;
 	start) start ;;
 	remove) remove ;;
-	*) die "usage: mos-zfs-memory status | set BYTES [replace] | auto [replace] | start | remove" ;;
+	*) die "usage: mos-system-tuning status | set BYTES [replace] | auto [replace] | start | remove" ;;
 	esac
 }
 [ "${BASH_SOURCE[0]}" != "$0" ] || main "$@"

@@ -14,14 +14,14 @@ on() { # a command, here or on the build host
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-image=mos-zfs-memory-test
+image=mos-system-tuning-test
 printf 'FROM %s\nRUN apt-get update -qq && apt-get install -qq -y --no-install-recommends jq kmod shellcheck\n' "$debian" >"$tmp/Dockerfile"
 on "docker build -q $limits -t $image -" <"$tmp/Dockerfile" >/dev/null
 
 # Each archive is made first: in a pipe a failed tar would go unnoticed.
 tar -cf "$tmp/src.tar" bin test functions maintainer.json plugins build.sh test.sh
 on "docker run --rm -i $limits $image sh -euc 'mkdir /w; cd /w; tar x
-		shellcheck -S warning bin/mos-zfs-memory functions build.sh test.sh test/run.sh
+		shellcheck -S warning bin/mos-system-tuning functions build.sh test.sh test/run.sh
 		for f in maintainer.json plugins/*.json; do jq -e . \$f >/dev/null; done
 		bash test/run.sh'" <"$tmp/src.tar"
 

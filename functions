@@ -2,18 +2,18 @@
 # Functions MOS calls for the ZFS memory plugin.
 
 mos_start() {
-	/usr/bin/plugins/mos-zfs-memory start
+	/usr/bin/plugins/mos-system-tuning start
 }
 
 install() {
-	/usr/bin/plugins/mos-zfs-memory start
+	/usr/bin/plugins/mos-system-tuning start
 }
 
 plugin_update() {
-	/usr/bin/plugins/mos-zfs-memory start
+	/usr/bin/plugins/mos-system-tuning start
 }
 
 # Takes away only what the plugin wrote; a limit somebody else set stays.
 uninstall() {
-	/usr/bin/plugins/mos-zfs-memory remove
+	/usr/bin/plugins/mos-system-tuning remove
 }
