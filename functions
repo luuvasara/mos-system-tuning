@@ -1,5 +1,5 @@
 #!/bin/bash
-# Functions MOS calls for the ZFS memory plugin.
+# Functions MOS calls for the System Tuning plugin.
 
 mos_start() {
 	/usr/bin/plugins/mos-system-tuning start
