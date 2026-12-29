@@ -41,7 +41,7 @@ export function origin(s) {
   if (s.param === 0) return 'ZFS has not been given the saved limit yet.';
   if (s.param === s.saved) return 'Set on this page.';
   if (s.other && s.param === s.other.value) return `Set by your file ${s.other.file}.`;
-  return 'Set by hand, not by this page.';
+  return 'Set outside this page, ex. by a command or a script.';
 }
 
 // A value that is not ours is replaced only when the person says so.

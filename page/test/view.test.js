@@ -28,7 +28,7 @@ test('where the limit comes from', () => {
   assert.equal(origin(s), 'ZFS decides.');
   assert.equal(origin({ ...s, param: 8, saved: 8 }), 'Set on this page.');
   assert.equal(origin({ ...s, param: 6, other: { file: '/x.conf', value: 6 } }), 'Set by your file /x.conf.');
-  assert.equal(origin({ ...s, param: 6, saved: 8 }), 'Set by hand, not by this page.');
+  assert.equal(origin({ ...s, param: 6, saved: 8 }), 'Set outside this page, ex. by a command or a script.');
   assert.equal(foreign({ ...s, param: 6, saved: 8 }), true);
   assert.equal(foreign({ ...s, param: 8, saved: 8 }), false);
   assert.equal(foreign(s), false);

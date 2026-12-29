@@ -33,7 +33,8 @@ saved() {
 	echo "${v:-0}"
 }
 
-# others: what other files set, as modprobe reads them (by file name; /etc wins over the copy on the stick)
+# others: what other files set, as modprobe reads them (by file name). Of two files with one name the
+# stick's counts: the next start copies it over /etc.
 # OTHER_FILE/OTHER_VALUE: what applies without this plugin. LATER: a file read after ours, which beats it.
 others() {
 	local d f n v list=
@@ -137,7 +138,7 @@ guard() { # replace?
 		if [ "$OTHER_VALUE" = "$(param)" ]; then
 			die "The limit of $(param) bytes comes from your file $OTHER_FILE. It is not replaced unless you confirm that."
 		fi
-		die "Somebody set a limit of $(param) bytes by hand. It is not replaced unless you confirm that."
+		die "A limit of $(param) bytes was set outside this page, ex. by a command. It is not replaced unless you confirm that."
 	fi
 }
 
