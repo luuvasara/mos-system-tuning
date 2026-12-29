@@ -90,18 +90,22 @@ suggest() {
 	[ "$s" -ge "$MIN" ] && [ "$s" -le "$MAX" ] && SUGGESTED=$s
 }
 
+# what ZFS says now, into the variables of status
+figures() {
+	zfs=loaded
+	value=$(param)
+	size=$(stat_of size)
+	cmax=$(stat_of c_max)
+	hits=$(stat_of hits)
+	misses=$(stat_of misses)
+}
+
 status() {
 	local zfs=no-module size=0 cmax=0 hits=0 misses=0 value=0 note=${1:-}
 	limits
 	others
 	suggest
-	if loaded; then
-		zfs=loaded value=$(param)
-		size=$(stat_of size)
-		cmax=$(stat_of c_max)
-		hits=$(stat_of hits)
-		misses=$(stat_of misses)
-	fi
+	! loaded || figures
 	jq -n --arg zfs "$zfs" --argjson size "$size" --argjson c_max "$cmax" --argjson hits "$hits" --argjson misses "$misses" \
 		--argjson param "$value" --argjson saved "$(saved)" --argjson total "$TOTAL" --argjson available "$(meminfo MemAvailable)" \
 		--argjson min "$MIN" --argjson max "$MAX" --argjson default "$DEFAULT" --argjson suggested "$SUGGESTED" --argjson pool_bytes "$POOLS" \
