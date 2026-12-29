@@ -1,0 +1,43 @@
+# ZFS Memory for MOS: limit the ZFS ARC (zfs_arc_max)
+
+A plugin for a [MOS](https://github.com/ich777/mos-releases) NAS server with ZFS pools. MOS has no page for the memory
+limit of the ZFS cache (ARC); this is that page, and nothing else.
+
+## What it shows
+
+- The memory the ZFS cache uses now and its present limit, and where the limit comes from.
+- The hit rate: the share of reads answered from memory, counted since ZFS was loaded.
+- The total and available memory (`MemAvailable`; the ZFS cache is not counted in it).
+
+## The one setting
+
+**Automatic (ZFS decides)** or a limit in GiB.
+
+- Applied at once, read back from ZFS, and kept over restarts.
+- A suggested value: 2 GiB + 1 GiB for each started TiB of pool size, at most half the memory. A rule of thumb from the
+  [Proxmox VE guide](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#sysadmin_zfs_limit_memory_usage).
+- Refused: a value at or below ZFS's minimum (normally 1/32 of the memory; ZFS 2.4 ignores such a value without an error),
+  and a value that leaves less than 2 GiB for everything else.
+- Too low a limit means more reads from the disks: slower, and the disks spin up more. No data is lost.
+- Lowering the limit does not empty the cache at once. The
+  [OpenZFS manual](https://openzfs.github.io/openzfs-docs/man/v2.4/4/zfs.4.html) says it shrinks only under memory
+  pressure.
+
+## What it writes
+
+- `/sys/module/zfs/parameters/zfs_arc_max`, for now.
+- `/boot/optional/modprobe.d/zz-mos-zfs-memory.conf` (and its copy in `/etc/modprobe.d`), for the next start. MOS copies
+  that folder at every start; modprobe reads the files by name, so this one comes after your `zfs.conf` and wins. Your files
+  are never changed.
+- A limit that your own file or a command set is shown, and replaced only if you tick "Replace it".
+- "Automatic" and uninstall remove the plugin's files and put back at once your own file's value, or else ZFS's default.
+
+## Install
+
+From the MOS hub repository `https://github.com/luuvasara/mos-templates`. The OpenZFS Driver from the hub is needed for
+ZFS itself. Nothing is changed at install.
+
+## Develop
+
+`./test.sh` runs every test in containers, on a made-up `/proc`, `/sys` and `/boot`. `./build.sh` makes the package.
+GPL-2.0.

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Builds the plugin's .deb in containers; the same commit gives the same bytes.
+#   ./build.sh
+# BUILD_HOST=user@host builds there over SSH; BUILD_WRAP goes before docker.
+# Writes dist/zfs-memory-VERSION-1+mos-plugin_all.deb and its .md5.
+set -eu
+cd "$(dirname "$0")"
+node=node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+debian=debian:bookworm-slim
+limits="--memory=1500m --memory-swap=1500m"
+# MOS reinstalls a plugin at boot only from a folder named by three numbers, and that
+# name is the release tag: tag the release exactly as the version here.
+version=$(sed -n "s/^ *version: '\([0-9]*\.[0-9]*\.[0-9]*\)',$/\1/p" page/plugin.config.js)
+[ -n "$version" ] || { echo "page/plugin.config.js needs a version N.N.N" >&2; exit 1; }
+epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
+mkdir -p dist
+tmp=$(mktemp -d dist/build.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+
+on() { # a command, here or on the build host
+	if [ -n "${BUILD_HOST:-}" ]; then ssh "$BUILD_HOST" "${BUILD_WRAP:-} $1"; else sh -c "${BUILD_WRAP:-} $1"; fi
+}
+
+# Each archive is made first: in a pipe a failed tar would go unnoticed.
+tar -cf "$tmp/page-src.tar" page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src
+on "docker run --rm -i $limits $node sh -euc 'mkdir /w; cd /w; tar x; cd page; npm ci --no-audit --no-fund >&2; npm run build >&2; tar c dist'" <"$tmp/page-src.tar" >"$tmp/page.tar"
+
+deb=zfs-memory-$version-1+mos-plugin_all.deb
+tar -cf "$tmp/src.tar" LICENSE bin -C "$tmp" page.tar
+on "docker run --rm -i $limits -e V=$version -e E=$epoch -e D=$deb $debian sh -euc 'mkdir /w; cd /w; tar x
+		mkdir -p root/DEBIAN root/usr/bin/plugins root/usr/share/doc/mos-zfs-memory root/var/www/mos-plugins
+		cp bin/mos-zfs-memory root/usr/bin/plugins/
+		tar -xf page.tar; cp -R dist/zfs-memory root/var/www/mos-plugins/
+		cp LICENSE root/usr/share/doc/mos-zfs-memory/copyright
+		printf \"%s\\n\" \"Package: mos-zfs-memory\" \"Version: \$V-1+mos-plugin\" \"Architecture: all\" \"Maintainer: luuvasara <dev@localhost>\" \"Description: Limit of the ZFS cache (ARC) on a MOS server\" >root/DEBIAN/control
+		find root -type d -exec chmod 755 {} +
+		find root -type f -exec chmod 644 {} +
+		chmod 755 root/usr/bin/plugins/mos-zfs-memory
+		find root -exec touch -h -d @\$E {} +
+		SOURCE_DATE_EPOCH=\$E DPKG_DEB_THREADS_MAX=1 dpkg-deb --root-owner-group -Zxz --build root \$D >&2
+		cat \$D'" <"$tmp/src.tar" >"dist/$deb"
+(cd dist && md5sum "$deb" | awk '{print $1}' >"$deb.md5" && sha256sum "$deb")

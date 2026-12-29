@@ -1,0 +1,19 @@
+#!/bin/bash
+# Functions MOS calls for the ZFS memory plugin.
+
+mos_start() {
+	/usr/bin/plugins/mos-zfs-memory start
+}
+
+install() {
+	/usr/bin/plugins/mos-zfs-memory start
+}
+
+plugin_update() {
+	/usr/bin/plugins/mos-zfs-memory start
+}
+
+# Takes away only what the plugin wrote; a limit somebody else set stays.
+uninstall() {
+	/usr/bin/plugins/mos-zfs-memory remove
+}
