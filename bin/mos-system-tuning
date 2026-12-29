@@ -96,7 +96,11 @@ status() {
 	others
 	suggest
 	if loaded; then
-		zfs=loaded size=$(stat_of size) cmax=$(stat_of c_max) hits=$(stat_of hits) misses=$(stat_of misses) value=$(param)
+		zfs=loaded value=$(param)
+		size=$(stat_of size)
+		cmax=$(stat_of c_max)
+		hits=$(stat_of hits)
+		misses=$(stat_of misses)
 	fi
 	jq -n --arg zfs "$zfs" --argjson size "$size" --argjson c_max "$cmax" --argjson hits "$hits" --argjson misses "$misses" \
 		--argjson param "$value" --argjson saved "$(saved)" --argjson total "$TOTAL" --argjson available "$(meminfo MemAvailable)" \
