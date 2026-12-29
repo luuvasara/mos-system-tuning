@@ -27,16 +27,23 @@ meminfo() { awk -v n="$1:" '$1 == n {printf "%.0f\n", $2 * 1024; exit}' "$R/proc
 param() { cat "$PARAM"; }
 write_param() { echo "$1" >"$PARAM"; }
 
+# A file that cannot be read is an error everywhere: never "empty" or "not set", which would be saved over.
+
 # the zfs_arc_max of one modprobe file, the last one counts
 value_in() {
-	sed -e ':a' -e '/\\$/{N;s/\\\n/ /;ba}' "$1" | awk '$1 == "options" && $2 == "zfs" { for (i = 3; i <= NF; i++) if ($i ~ /^zfs_arc_max=[0-9]+$/) v = substr($i, 13) } END { if (v != "") print v }'
+	local text
+	text=$(sed -e ':a' -e '/\\$/{N;s/\\\n/ /;ba}' "$1") || return 1
+	awk '$1 == "options" && $2 == "zfs" { for (i = 3; i <= NF; i++) if ($i ~ /^zfs_arc_max=[0-9]+$/) v = substr($i, 13) } END { if (v != "") print v }' <<<"$text"
 }
 
-# saved: the limit in our own file on the stick, 0 for none
-saved() {
+# read_saved: SAVED is the limit in our own file on the stick, 0 for none
+read_saved() {
 	local v=
-	[ -f "$BOOTD/$NAME" ] && v=$(value_in "$BOOTD/$NAME")
-	echo "${v:-0}"
+	SAVED=0
+	if [ -e "$BOOTD/$NAME" ]; then
+		v=$(value_in "$BOOTD/$NAME") || { echo "Cannot read $BOOTD/$NAME: the saved limit is not known, nothing is changed." >&2; return 1; }
+	fi
+	SAVED=${v:-0}
 }
 
 # others: what other files set, as modprobe reads them (by file name). Of two files with one name the
@@ -56,7 +63,7 @@ others() {
 			f=$d/$n
 			[ -f "$f" ] && break
 		done
-		v=$(value_in "$f")
+		v=$(value_in "$f") || die "Cannot read ${f#"$R"}, which may set this limit: nothing is changed."
 		[ -n "$v" ] || continue
 		OTHER_FILE=${f#"$R"} OTHER_VALUE=$v
 		[[ $n > $NAME ]] && LATER=$OTHER_FILE
@@ -87,7 +94,10 @@ limits() {
 suggest() {
 	local half s tib
 	SUGGESTED=0 POOLS=0
-	POOLS=$(timeout 5 zpool list -Hpo size 2>/dev/null | awk '{s += $1} END {printf "%.0f\n", s}')
+	local sizes
+	# -1: zpool did not answer, which is not the same as no pool
+	sizes=$(timeout 5 zpool list -Hpo size 2>/dev/null) || { POOLS=-1; return; }
+	POOLS=$(awk '{s += $1} END {printf "%.0f\n", s}' <<<"$sizes")
 	[ "${POOLS:-0}" -gt 0 ] || { POOLS=0; return; }
 	tib=$((1024 * GIB))
 	s=$((POOLS + tib - 1)) # round up to whole TiB
@@ -111,11 +121,12 @@ figures() {
 zfs_status() {
 	local zfs=no-module size=0 cmax=0 hits=0 misses=0 value=0 note=${1:-}
 	limits
+	read_saved || exit 1
 	others
 	suggest
 	! loaded || figures
 	jq -n --arg zfs "$zfs" --argjson size "$size" --argjson c_max "$cmax" --argjson hits "$hits" --argjson misses "$misses" \
-		--argjson param "$value" --argjson saved "$(saved)" --argjson total "$TOTAL" --argjson available "$(meminfo MemAvailable)" \
+		--argjson param "$value" --argjson saved "$SAVED" --argjson total "$TOTAL" --argjson available "$(meminfo MemAvailable)" \
 		--argjson min "$MIN" --argjson max "$MAX" --argjson default "$DEFAULT" --argjson suggested "$SUGGESTED" --argjson pool_bytes "$POOLS" \
 		--arg of "$OTHER_FILE" --argjson ov "$OTHER_VALUE" --arg later "$LATER" --arg note "$note" \
 		'$ARGS.named | del(.of, .ov) | .other = (if $of == "" then null else {file: $of, value: $ov} end)'
@@ -128,19 +139,20 @@ put() {
 	tmp=$d/.$NAME.$$
 	{ printf '# Written by the MOS plugin %s. Removed by "Automatic" and by uninstall.\noptions zfs zfs_arc_max=%s\n' "$TITLE" "$2" >"$tmp" &&
 		sync "$tmp" && mv -f "$tmp" "$1"; } || { rm -f "$tmp"; return 1; }
-	sync "$d"
+	# the folder above too: it holds the entry of a folder made just now
+	sync "$d" "${d%/*}"
 }
 drop() { rm -f "$BOOTD/$NAME" "$ETCD/$NAME" && { [ ! -d "$BOOTD" ] || sync "$BOOTD"; }; }
 
 # live BYTES: give ZFS the limit and check what it took; otherwise leave things as they were
+undo_live() { write_param "$WAS_MAX" && write_param "$WAS_PARAM"; }
 live() {
-	local before old got
-	before=$(stat_of c_max) old=$(param)
+	local got
+	WAS_MAX=$(stat_of c_max) WAS_PARAM=$(param)
 	write_param "$1" || die "Cannot write $PARAM."
 	got=$(stat_of c_max)
 	[ "$got" = "$1" ] && return 0
-	write_param "$before"
-	write_param "$old"
+	undo_live
 	die "ZFS did not take $1 bytes and keeps its limit of $got bytes. It ignores values it cannot use, ex. below its minimum of $(stat_of c_min) bytes."
 }
 
@@ -149,9 +161,10 @@ foreign() {
 	loaded || return 1
 	local v
 	v=$(param)
-	[ "$v" != 0 ] && [ "$v" != "$(saved)" ]
+	[ "$v" != 0 ] && [ "$v" != "$SAVED" ]
 }
 guard() { # replace?
+	read_saved || exit 1
 	if [ "${1:-}" != replace ] && foreign; then
 		others
 		if [ "$OTHER_VALUE" = "$(param)" ]; then
@@ -168,7 +181,11 @@ set_limit() {
 	[ "$1" -le "$MAX" ] || die "$1 bytes is above $MAX: at least 2 GiB of this machine's memory must stay for everything else."
 	guard "${2:-}"
 	if loaded; then live "$1"; fi
-	put "$BOOTD/$NAME" "$1" || die "The limit applies now but is not kept: $BOOTD/$NAME cannot be written."
+	if ! put "$BOOTD/$NAME" "$1"; then
+		# back to how it was, so that the same press works once the stick is writable
+		! loaded || undo_live
+		die "$BOOTD/$NAME cannot be written: nothing is changed."
+	fi
 	put "$ETCD/$NAME" "$1" || die "The limit applies now and at the next start, but $ETCD/$NAME cannot be written."
 	if loaded; then zfs_status; else zfs_status "The ZFS driver is not loaded. The limit is saved and applies when it loads."; fi
 }
@@ -188,17 +205,16 @@ restore() {
 }
 
 automatic() {
-	local mine
 	guard "${1:-}"
-	mine=$(saved)
-	if loaded && { [ "$(param)" != 0 ] || [ "$mine" != 0 ]; }; then restore; fi
+	if loaded && { [ "$(param)" != 0 ] || [ "$SAVED" != 0 ]; }; then restore; fi
 	drop || die "Cannot remove $BOOTD/$NAME: the limit would come back at the next start."
 }
 
 # at every start, install and update
 zfs_start() {
 	local v now
-	v=$(saved)
+	read_saved || { notify -t "$TITLE" -m "The saved ZFS cache limit cannot be read from the MOS stick." -p warning; return 1; }
+	v=$SAVED
 	[ "$v" != 0 ] || return 0
 	put "$ETCD/$NAME" "$v" || echo "Cannot write $ETCD/$NAME." >&2
 	loaded || return 0
@@ -213,7 +229,8 @@ zfs_start() {
 
 zfs_remove() {
 	local mine
-	mine=$(saved)
+	read_saved || return 1
+	mine=$SAVED
 	drop || die "Cannot remove $BOOTD/$NAME."
 	loaded || return 0
 	[ "$mine" != 0 ] && [ "$(param)" = "$mine" ] && restore
@@ -245,14 +262,28 @@ check_key() {
 	vm.dirty_bytes | vm.dirty_background_bytes) die "$1 replaces the value in % and cannot be put back by itself; use the value in % (the same name ending in _ratio)." ;;
 	vm.dirty_ratio | vm.dirty_background_ratio)
 		[ "$(read_key "$1")" != 0 ] || die "$1 is set in bytes on this machine, by a file or command of your own; this page leaves it so." ;;
-	vm.nr_hugepages) die "MOS sets vm.nr_hugepages itself from the virtual machine settings; set it there." ;;
+	vm.nr_hugepages | vm.nr_hugepages_mempolicy) die "MOS sets vm.nr_hugepages itself from the virtual machine settings; set it there." ;;
 	esac
 	[ -f "$(key_file "$1")" ] && read_key "$1" >/dev/null || die "There is no kernel value $1 that can be read on this machine. A module may have to be loaded first."
 }
 
+# Values that stop the machine. Also checked at start: the file may be edited by hand, or memory taken out.
+check_value() { # KEY VALUE
+	[ "$1" = vm.min_free_kbytes ] || return 0
+	local most
+	most=$(($(meminfo MemTotal) / 1024 / 10))
+	[[ $2 =~ ^[0-9]{1,12}$ ]] && [ "$2" -le "$most" ] ||
+		die "$1 is memory the kernel keeps free; above a tenth of this machine's ($most) programs are killed for lack of memory."
+}
+
+# read_conf: CONF is the text of the file, empty without one. Read in one go: half a file is never written back.
+read_conf() {
+	CONF=
+	[ -e "$KCONF" ] || return 0
+	CONF=$(cat "$KCONF") || { echo "Cannot read $KCONF: what is saved is not known, nothing is changed." >&2; return 1; }
+}
 # the lines of the file as "value KEY VALUE" or "module NAME"; anything else as "bad LINE"
 entries() {
-	[ -f "$KCONF" ] || return 0
 	local line k v
 	while IFS= read -r line || [ -n "$line" ]; do
 		line=$(squeeze "${line%$'\r'}")
@@ -268,7 +299,7 @@ entries() {
 			;;
 		*) echo "bad $line" ;;
 		esac
-	done <"$KCONF"
+	done <<<"$CONF"
 }
 saved_value() { entries | awk -v k="$1" '$1 == "value" && $2 == k { sub(/^value [^ ]+ /, ""); v = $0 } END { print v }'; }
 before_value() { [ -f "$BEFORE" ] && awk -v k="$1" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$BEFORE"; }
@@ -280,7 +311,8 @@ remember() { has_before "$1" || echo "$1 $2" >>"$BEFORE"; } # KEY VALUE
 keep() {
 	local kind name value=${2-} line out='' tmp dir=${KCONF%/*}
 	read -r kind name <<<"$1"
-	if [ -f "$KCONF" ]; then
+	read_conf || return 1
+	if [ -e "$KCONF" ]; then
 		while IFS= read -r line || [ -n "$line" ]; do
 			local t k
 			t=$(squeeze "${line%$'\r'}")
@@ -291,7 +323,7 @@ keep() {
 				[ "$k" = "$name" ] && continue
 			fi
 			out+=$line$'\n'
-		done <"$KCONF"
+		done <<<"$CONF"
 	else
 		out="# Written by the MOS plugin $TITLE: applied at every start. Delete a line, or this file, to undo."$'\n'
 	fi
@@ -304,7 +336,7 @@ keep() {
 	mkdir -p "$dir" || return 1
 	tmp=$dir/.kernel.$$
 	{ printf '%s' "$out" >"$tmp" && sync "$tmp" && mv -f "$tmp" "$KCONF"; } || { rm -f "$tmp"; return 1; }
-	sync "$dir"
+	sync "$dir" "${dir%/*}"
 }
 
 # give the kernel a value and read it back; otherwise leave it as it was
@@ -332,6 +364,7 @@ apply() {
 # kernel_status [KEY...]: the named keys and every saved one
 kernel_status() {
 	local k name now saved before present swap=false note=${NOTE:-} values modules
+	read_conf || exit 1
 	values=$({
 		for k in "$@"; do [[ $k =~ $KEY_RE ]] && echo "$k"; done
 		entries | awk '$1 == "value" {print $2}'
@@ -364,8 +397,10 @@ load_module() {
 kernel_set() { # KEY VALUE
 	local v
 	check_key "$1"
+	read_conf || exit 1
 	v=$(squeeze "$2")
 	[[ $2 != *$'\n'* && -n $v && ${#v} -le 200 && $v != *[[:cntrl:]]* ]] || die "A value is one line of up to 200 characters, ex. 10."
+	check_value "$1" "$v"
 	apply "$1" "$v"
 	keep "value $1" "$v" || die "$1 is $v now but is not kept: $KCONF cannot be written."
 	kernel_status "$1"
@@ -375,16 +410,19 @@ kernel_set() { # KEY VALUE
 kernel_unset() { # KEY
 	local saved before now
 	[[ $1 =~ $KEY_RE ]] || die "A kernel value is written like vm.swappiness, with dots: '$1' is not."
+	read_conf || exit 1
 	saved=$(saved_value "$1") before=$(before_value "$1") now=$(read_key "$1")
-	keep "value $1" || die "$KCONF cannot be written: $1 would be set again at the next start."
+	# the value first, then the line: if the kernel refuses, the line stays and can be tried again
 	if [ -n "$saved" ] && [ "$now" = "$saved" ]; then
 		if has_before "$1"; then apply "$1" "$before"; else NOTE="$1 stays $now until the next restart."; fi
 	fi
+	keep "value $1" || die "$KCONF cannot be written: $1 would be set again at the next start."
 	kernel_status "$1"
 }
 
 kernel_load() {
 	[[ $1 =~ $MODULE_RE ]] || die "A module name has letters, digits, - and _, ex. ntsync: '$1' is not one."
+	read_conf || exit 1
 	load_module "$1"
 	keep "module $1" || die "$1 is loaded now but is not kept: $KCONF cannot be written."
 	kernel_status
@@ -399,6 +437,7 @@ kernel_forget() {
 # Modules first: some kernel values exist only once their module is in.
 kernel_start() {
 	local kind rest failed='' err
+	read_conf || { notify -t "$TITLE" -m "The saved kernel values and modules cannot be read from the MOS stick." -p warning; return 1; }
 	while read -r kind rest; do
 		case $kind in
 		module) err=$( (load_module "$rest") 2>&1) || failed+="$rest "; [ -z "$err" ] || echo "$err" >&2 ;;
@@ -408,7 +447,7 @@ kernel_start() {
 	while read -r kind rest; do
 		[ "$kind" = value ] || continue
 		local k=${rest%% *} v=${rest#* }
-		err=$( (check_key "$k" && apply "$k" "$v") 2>&1) || failed+="$k "
+		err=$( (check_key "$k" && check_value "$k" "$v" && apply "$k" "$v") 2>&1) || failed+="$k "
 		[ -z "$err" ] || echo "$err" >&2
 	done < <(entries)
 	[ -z "$failed" ] || notify -t "$TITLE" -m "Not applied at start: ${failed% }. Open the plugin page." -p warning
@@ -416,13 +455,15 @@ kernel_start() {
 
 # uninstall: put back what is still ours, then drop the file
 kernel_remove() {
-	local kind rest k v before
+	local kind rest k v before rc=0
+	read_conf || return 1
 	while read -r kind rest; do
 		[ "$kind" = value ] || continue
 		k=${rest%% *} v=${rest#* } before=$(before_value "$k")
-		has_before "$k" && [ "$(read_key "$k")" = "$v" ] && (apply "$k" "$before")
+		if has_before "$k" && [ "$(read_key "$k")" = "$v" ]; then (apply "$k" "$before") || rc=1; fi
 	done < <(entries)
 	rm -f "$KCONF" || die "Cannot remove $KCONF."
+	return $rc
 }
 
 main() {

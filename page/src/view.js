@@ -29,6 +29,7 @@ export function problem(gib, s) {
 }
 
 export function suggestion(s) {
+  if (s.pool_bytes < 0) return 'No suggestion: zpool did not answer, so the size of your pools is not known.';
   if (!s.suggested) return 'No suggestion: no ZFS pool is imported, so there is nothing to work it out from.';
   return `${inGib(s.suggested)} GiB: 2 GiB + 1 GiB for each started TiB in your pools (${(s.pool_bytes / 1024 ** 4).toFixed(1)} TiB, parity included), ` +
     'and never above half the memory. A rule of thumb from the Proxmox VE guide, not a measurement of your use.';
@@ -43,6 +44,9 @@ export function origin(s) {
   if (s.other && s.param === s.other.value) return `Set by your file ${s.other.file}.`;
   return 'Set outside this page, ex. by a command or a script.';
 }
+
+// A saved limit that ZFS does not have: it can be applied again without changing anything.
+export const unapplied = (s) => s.zfs === 'loaded' && !!s.saved && s.c_max !== s.saved;
 
 // A value that is not ours is replaced only when the person says so.
 export const foreign = (s) => s.zfs === 'loaded' && s.param !== 0 && s.param !== s.saved;

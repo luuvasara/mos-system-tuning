@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.1229.2
+
+- A file on the stick that cannot be read is an error: nothing is applied as "not set", saved over or removed.
+- A limit that cannot be saved is taken back, so the same press works once the stick is writable.
+- "Leave as is" keeps the line when the kernel refuses the old value; uninstall reports a value it could not put back.
+- "Save and apply" works without a change when a saved value is not in effect; a module that is not loaded has "Load now".
+- `vm.min_free_kbytes` above a tenth of the memory and `vm.nr_hugepages_mempolicy` are refused, also at start.
+- A refusal by MOS (ex. too many requests) is told in words; a failed reading is tried again; an unanswered zpool is not "no pool".
+
 ## 2026.1229.1
 
 - Shows the ZFS cache's memory, limit, hit rate and the machine's memory.

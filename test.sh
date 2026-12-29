@@ -26,5 +26,5 @@ on "docker run --rm -i $limits $image sh -euc 'mkdir /w; cd /w; tar x
 		bash test/run.sh'" <"$tmp/src.tar"
 
 # The page's own logic.
-tar -cf "$tmp/page.tar" page/package.json page/src page/test
+tar -cf "$tmp/page.tar" page/package.json page/plugin.config.js page/src page/test
 on "docker run --rm -i $limits $node sh -euc 'mkdir /w; cd /w; tar x; node --test page/test/*.test.js'" <"$tmp/page.tar"

@@ -42,7 +42,9 @@ as MOS has it until you set it, and what you set is kept over restarts.
 - Both are applied at every start **before pools, Docker and virtual machines**, modules first.
 - Refused: values that name a program the kernel would run (ex. `kernel.core_pattern`); values that cannot be switched back
   before a restart (ex. `kernel.modules_disabled`); `vm.dirty_bytes` and `vm.dirty_background_bytes` (use the values in %);
-  and `vm.nr_hugepages`, which MOS sets itself from the virtual machine settings.
+  `vm.nr_hugepages`
+  and `vm.nr_hugepages_mempolicy`, which MOS sets itself from the virtual machine settings; `vm.min_free_kbytes` above a
+  tenth of the memory, which would leave programs without it.
 - "Leave as is" and uninstall put back at once what was there before. A value changed by hand since stays. A loaded module
   stays until the next restart.
 

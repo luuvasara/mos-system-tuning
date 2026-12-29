@@ -23,9 +23,10 @@
           <v-text-field v-model="newValue" :disabled="saving" aria-label="Its value" placeholder="value" density="compact" hide-details />
         </Field>
         <div class="d-flex flex-wrap align-center ga-3 mt-3">
-          <v-btn color="primary" :loading="saving" :disabled="!todo.length" @click="save">Save and apply</v-btn>
+          <v-btn color="primary" :loading="saving" :disabled="saving || !(todo.length || again.length)" @click="save">Save and apply</v-btn>
           <v-btn v-if="todo.length" variant="text" :disabled="saving" @click="discard">Discard changes</v-btn>
           <span v-if="todo.length" class="text-medium-emphasis">Changes are not saved yet.</span>
+          <span v-else-if="again.length" class="text-medium-emphasis">Not in effect now: {{ again.map((a) => a[1]).join(', ') }}. Save and apply sets it again.</span>
           <span v-else-if="done" role="status">{{ done }}</span>
         </div>
       </v-card-text>
@@ -40,13 +41,14 @@
         <Field v-for="m in status.modules" :key="m.name" :label="m.name" note="Loaded at every start. Removing it here leaves it loaded until the next restart.">
           <div class="d-flex align-center justify-space-between ga-3">
             <span>{{ m.loaded ? 'loaded' : 'not loaded' }}</span>
+            <v-btn v-if="!m.loaded" size="small" variant="tonal" :aria-label="`Load ${m.name} now`" :disabled="saving" @click="act('load', m.name)">Load now</v-btn>
             <v-btn size="small" variant="tonal" :aria-label="`Remove ${m.name} from start`" :disabled="saving" @click="act('forget', m.name)">Remove</v-btn>
           </div>
         </Field>
         <Field label="Add a module" note="Its name, ex. ntsync. It is loaded now; only a module that loads is kept.">
           <v-text-field v-model="module" :disabled="saving" aria-label="Module name" placeholder="name" density="compact" hide-details />
         </Field>
-        <v-btn class="mt-3" color="primary" :loading="saving" :disabled="!module.trim()" @click="act('load', module.trim())">Load and keep</v-btn>
+        <v-btn class="mt-3" color="primary" :loading="saving" :disabled="saving || !module.trim()" @click="act('load', module.trim())">Load and keep</v-btn>
       </v-card-text>
     </v-card>
 
@@ -58,11 +60,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { run } from './api.js';
 import Field from './Field.vue';
 import Help from './Help.vue';
-import { KNOWN, changes, facts, rows } from './kernel.js';
+import { KNOWN, changes, facts, rows, unapplied } from './kernel.js';
 
 const status = ref(null);
 const draft = reactive({});
@@ -81,13 +83,23 @@ const todo = computed(() => {
   return [...changes(list.value, draft), ...own];
 });
 
-// every listed value, also after a change that answers with fewer
+const again = computed(() => unapplied(list.value, todo.value));
+let retry;
+let latest = 0; // an older answer that arrives late is dropped
+
+// every listed value, also after a change that answers with fewer; a failed reading is tried again
 async function load() {
+  const mine = ++latest;
+  clearTimeout(retry);
   try {
-    status.value = await run('kernel', 'status', ...keys);
+    const s = await run('kernel', 'status', ...keys);
+    if (mine !== latest) return;
+    status.value = s;
     lost.value = '';
   } catch (e) {
+    if (mine !== latest) return;
     lost.value = e.message;
+    retry = setTimeout(load, 5000);
   }
 }
 
@@ -104,7 +116,7 @@ async function save() {
   error.value = '';
   const failed = [];
   const note = [];
-  for (const [verb, key, value] of todo.value) {
+  for (const [verb, key, value] of [...again.value, ...todo.value]) {
     try {
       const s = await run('kernel', verb, key, ...(value === undefined ? [] : [value]));
       if (s.note) note.push(s.note);
@@ -139,4 +151,8 @@ async function act(verb, name) {
 }
 
 onMounted(load);
+onUnmounted(() => {
+  latest += 1;
+  clearTimeout(retry);
+});
 </script>

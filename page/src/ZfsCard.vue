@@ -53,10 +53,11 @@
           <v-checkbox v-model="replace" :disabled="saving" aria-label="Replace the limit that was not set on this page" density="compact" hide-details />
         </Field>
         <div class="d-flex flex-wrap align-center ga-3 mt-3">
-          <v-btn color="primary" :loading="saving" :disabled="!edited || !!why || (foreign(status) && !replace)" @click="save">Save and apply</v-btn>
+          <v-btn color="primary" :loading="saving" :disabled="saving || !(edited || unapplied(status)) || !!why || (foreign(status) && !replace)" @click="save">Save and apply</v-btn>
           <v-btn v-if="edited" variant="text" :disabled="saving" @click="discard">Discard changes</v-btn>
-          <span v-if="edited && why" class="text-error">{{ why }}</span>
+          <span v-if="why" class="text-error">{{ why }}</span>
           <span v-else-if="edited" class="text-medium-emphasis">Changes are not saved yet.</span>
+          <span v-else-if="unapplied(status)" class="text-medium-emphasis">ZFS does not have the saved limit now. Save and apply sets it again.</span>
           <span v-else-if="done" role="status">{{ done }}</span>
         </div>
       </v-card-text>
@@ -69,7 +70,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { run } from './api.js';
 import Field from './Field.vue';
 import Help from './Help.vue';
-import { foreign, highest, hitRate, inGib, lowest, origin, problem, size, suggestion, toBytes } from './view.js';
+import { GIB, foreign, highest, hitRate, inGib, lowest, origin, problem, size, suggestion, toBytes, unapplied } from './view.js';
 
 const modes = [{ title: 'Automatic (ZFS decides)', value: 'auto' }, { title: 'Set a limit', value: 'limit' }];
 const status = ref(null);
@@ -84,7 +85,13 @@ const done = ref('');
 let timer;
 let latest = 0; // an older answer that arrives late is dropped
 
-const why = computed(() => (mode.value === 'limit' && status.value ? problem(gib.value, status.value) : ''));
+// untouched, the field shows the saved limit rounded: the exact one is what gets applied and checked
+const bytes = () => (edited.value ? toBytes(gib.value) : status.value.saved);
+const why = computed(() => {
+  const s = status.value;
+  if (!s || mode.value !== 'limit' || !(edited.value || unapplied(s))) return '';
+  return problem(edited.value ? gib.value : s.saved / GIB, s);
+});
 const shrinking = computed(() => status.value?.zfs === 'loaded' && status.value.size > status.value.c_max * 1.01);
 
 // The form follows the machine until the person types.
@@ -126,8 +133,7 @@ async function save() {
   error.value = '';
   try {
     const extra = replace.value ? ['replace'] : [];
-    const bytes = String(toBytes(gib.value));
-    const s = mode.value === 'limit' ? await run('zfs', 'set', bytes, ...extra) : await run('zfs', 'auto', ...extra);
+    const s = mode.value === 'limit' ? await run('zfs', 'set', String(bytes()), ...extra) : await run('zfs', 'auto', ...extra);
     latest += 1;
     status.value = s;
     edited.value = false;

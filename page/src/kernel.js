@@ -66,6 +66,13 @@ export function facts(row) {
   return `${row.key}. MOS's value: ${mos}.${now}`;
 }
 
+// Saved values the kernel does not have now, ex. refused at start or changed by hand, and not being edited.
+export function unapplied(list, todo) {
+  const typed = new Set(todo.map((t) => t[1]));
+  return list.filter((row) => row.present && row.saved != null && row.now !== row.saved && !typed.has(row.key))
+    .map((row) => ['set', row.key, row.saved]);
+}
+
 // What Save has to do: a changed field sets its value, an emptied one goes back to "leave as is".
 export function changes(list, draft) {
   return list.flatMap((row) => {

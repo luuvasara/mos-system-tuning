@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GIB, foreign, highest, hitRate, lowest, origin, problem, size, suggestion, toBytes } from '../src/view.js';
+import { GIB, foreign, highest, hitRate, lowest, origin, problem, size, suggestion, toBytes, unapplied } from '../src/view.js';
 
 const s = { zfs: 'loaded', min: GIB + 1, max: 30 * GIB, total: 32 * GIB, param: 0, saved: 0, other: null, suggested: 5 * GIB, pool_bytes: 2560 * GIB };
 
@@ -37,4 +37,15 @@ test('where the limit comes from', () => {
 test('the suggestion says how it was worked out', () => {
   assert.match(suggestion(s), /^5 GiB: .*2\.5 TiB/);
   assert.match(suggestion({ ...s, suggested: 0 }), /No suggestion/);
+});
+
+test('a saved limit ZFS does not have can be applied again', () => {
+  assert.equal(unapplied({ ...s, saved: 8 * GIB, c_max: 30 * GIB }), true);
+  assert.equal(unapplied({ ...s, saved: 8 * GIB, c_max: 8 * GIB }), false);
+  assert.equal(unapplied({ ...s, c_max: 30 * GIB }), false);
+  assert.equal(unapplied({ ...s, zfs: 'no-module', saved: 8 * GIB, c_max: 0 }), false);
+});
+
+test('zpool not answering is not "no pool"', () => {
+  assert.match(suggestion({ ...s, suggested: 0, pool_bytes: -1 }), /zpool did not answer/);
 });

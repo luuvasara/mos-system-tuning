@@ -11,7 +11,9 @@ is() { if [ "$2" = "$3" ]; then pass=$((pass + 1)); echo "PASS $1"; else fail=$(
 has() { case $2 in *"$3"*) pass=$((pass + 1)); echo "PASS $1" ;; *) fail=$((fail + 1)); echo "FAIL $1: no '$3' in '$2'" ;; esac; }
 
 mkdir -p "$T/stub"
-printf '#!/bin/sh\n[ -f "%s/pools" ] && cat "%s/pools"\nexit 0\n' "$T" "$T" >"$T/stub/zpool"
+printf '#!/bin/sh\n[ -f "%s/zfail" ] && exit 1\n[ -f "%s/pools" ] && cat "%s/pools"\nexit 0\n' "$T" "$T" "$T" >"$T/stub/zpool"
+# the real sync, noting what was asked for
+printf '#!/bin/sh\necho "$*" >>"%s/synced"\nexec /bin/sync "$@"\n' "$T" >"$T/stub/sync"
 printf '#!/bin/sh\necho "$*" >>"%s/notified"\n' "$T" >"$T/stub/notify"
 chmod 755 "$T"/stub/*
 
@@ -113,12 +115,6 @@ run zfs set $((8 * G))
 is "ZFS ignores the value: an error, nothing kept" "$rc $([ -e "$OWN" ] && echo file || echo none)" "1 none"
 has "and it says what ZFS has" "$err" "$((31 * G))"
 is "and the parameter is as before" "$(param)" 0
-
-machine
-rmdir "$R/boot/optional/modprobe.d" && : >"$R/boot/optional/modprobe.d"
-run zfs set $((8 * G))
-is "cannot be written to the stick: an error, applied now" "$rc $(cmax)" "1 $((8 * G))"
-has "and it says that it is not kept" "$err" "not kept"
 
 machine
 echo $((4 * G)) >"$P"
@@ -339,6 +335,94 @@ echo "options zfs zfs_arc_max=$((5 * G))" >"$R/lib/modprobe.d/zfs.conf"
 run zfs set $((8 * G)) replace
 run zfs auto
 is "automatic: a value from /lib/modprobe.d comes back" "$rc $(cmax)" "0 $((5 * G))"
+
+# A file that is there and cannot be read (also by root): every read of it gives an I/O error.
+unreadable() { rm -f "$1" && ln -s /proc/self/mem "$1"; }
+there() { [ -L "$1" ] && echo untouched || { [ -e "$1" ] && echo rewritten || echo gone; }; }
+
+kmachine
+mkdir -p "${K%/*}"
+unreadable "$K"
+run kernel set vm.swappiness 10
+is "kernel.conf cannot be read: set refuses and leaves the file" "$rc $(there "$K")" "1 untouched"
+run kernel unset vm.swappiness
+is "kernel.conf cannot be read: leave as is refuses and leaves the file" "$rc $(there "$K")" "1 untouched"
+run kernel load ntsync
+is "kernel.conf cannot be read: a module is not written over it" "$rc $(there "$K")" "1 untouched"
+run kernel status
+is "kernel.conf cannot be read: status does not say there is nothing" "$rc" 1
+run start
+is "kernel.conf cannot be read: the start step fails and notifies" "$rc $([ -s "$T/notified" ] && echo told)" "1 told"
+run remove
+is "kernel.conf cannot be read: uninstall keeps it" "$rc $(there "$K")" "1 untouched"
+
+machine
+run zfs set $((8 * G))
+unreadable "$OWN"
+run zfs status
+is "our file cannot be read: status is an error, not 'nothing saved'" "$rc" 1
+run zfs auto
+is "our file cannot be read: automatic keeps it" "$rc $(there "$OWN")" "1 untouched"
+run start
+is "our file cannot be read: the start step fails and notifies" "$rc $([ -s "$T/notified" ] && echo told)" "1 told"
+run remove
+is "our file cannot be read: uninstall keeps it" "$rc $(there "$OWN")" "1 untouched"
+
+machine
+run zfs set $((8 * G))
+ln -s /proc/self/mem "$HIS"
+run zfs auto
+is "the owner's file cannot be read: automatic does not put the default in its place" "$rc $(cmax) $([ -e "$OWN" ] && echo kept)" "1 $((8 * G)) kept"
+
+# the stick is not writable: nothing may stay half done, and the same press works once it is
+machine
+rmdir "$R/boot/optional/modprobe.d" && : >"$R/boot/optional/modprobe.d"
+run zfs set $((8 * G))
+is "stick not writable: nothing is changed" "$rc $(param) $(cmax)" "1 0 $((31 * G))"
+rm "$R/boot/optional/modprobe.d" && mkdir "$R/boot/optional/modprobe.d"
+run zfs set $((8 * G))
+is "stick writable again: the same press works, no confirmation" "$rc $(cmax)" "0 $((8 * G))"
+
+kmachine
+echo 999 >"$R/proc/sys/vm/swappiness"
+run kernel set vm.swappiness 10
+run kernel unset vm.swappiness
+is "the old value is refused: an error, and the line stays" "$rc $(v vm/swappiness) $(kept)" "1 10 vm.swappiness = 10;"
+run remove
+is "uninstall that cannot put a value back says so" "$rc $([ -e "$K" ] && echo file || echo none)" "1 none"
+
+machine
+touch "$T/zfail"
+run zfs status
+is "zpool fails: pools not known, not 'no pool'" "$rc $(j '"\(.pool_bytes) \(.suggested)"')" "0 -1 0"
+rm "$T/zfail"
+
+kmachine
+rm -f "$T/synced"
+run kernel set vm.swappiness 10
+has "a new folder is made durable in its parent too" " $(tr '\n' ' ' <"$T/synced") " " $R/boot/optional/plugins "
+machine
+rmdir "$R/boot/optional/modprobe.d"
+rm -f "$T/synced"
+run zfs set $((8 * G))
+has "the same for the modprobe folder" " $(tr '\n' ' ' <"$T/synced") " " $R/boot/optional "
+
+kmachine
+echo 90112 >"$R/proc/sys/vm/min_free_kbytes"
+echo 0 >"$R/proc/sys/vm/nr_hugepages_mempolicy"
+run kernel set vm.min_free_kbytes $((31 * 1048576))
+is "min_free_kbytes near all memory: refused" "$rc $(v vm/min_free_kbytes) $([ -e "$K" ] && echo file || echo none)" "1 90112 none"
+run kernel set vm.min_free_kbytes 1048576
+is "control: 1 GiB of 32 is accepted" "$rc $(v vm/min_free_kbytes)" "0 1048576"
+run kernel set vm.nr_hugepages_mempolicy 10000
+is "the other name for huge pages: refused too" "$rc $(v vm/nr_hugepages_mempolicy)" "1 0"
+kmachine
+mkdir -p "${K%/*}"
+echo 90112 >"$R/proc/sys/vm/min_free_kbytes"
+echo "vm.min_free_kbytes = $((31 * 1048576))" >"$K"
+run start
+is "at start the saved value is checked again" "$rc $(v vm/min_free_kbytes)" "0 90112"
+has "and the person is told" "$(cat "$T/notified" 2>&1)" "vm.min_free_kbytes"
 
 # Real kmod: the options of two files reach the module in the order of the file names, and the
 # kernel lets the last one win.
