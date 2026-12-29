@@ -77,11 +77,14 @@ limits() {
 
 # Rule of thumb of the Proxmox VE guide: 2 GiB + 1 GiB per TiB of pool; here never above half.
 suggest() {
-	local half s
+	local half s tib
 	SUGGESTED=0 POOLS=0
 	POOLS=$(timeout 5 zpool list -Hpo size 2>/dev/null | awk '{s += $1} END {printf "%.0f\n", s}')
 	[ "${POOLS:-0}" -gt 0 ] || { POOLS=0; return; }
-	s=$((2 * GIB + (POOLS + 1024 * GIB - 1) / (1024 * GIB) * GIB))
+	tib=$((1024 * GIB))
+	s=$((POOLS + tib - 1)) # round up to whole TiB
+	s=$((s / tib))
+	s=$((2 * GIB + s * GIB))
 	half=$((TOTAL / 2 / GIB * GIB))
 	[ "$s" -le "$half" ] || s=$half
 	[ "$s" -ge "$MIN" ] && [ "$s" -le "$MAX" ] && SUGGESTED=$s
