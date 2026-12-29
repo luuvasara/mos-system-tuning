@@ -8,6 +8,7 @@
 - "Save and apply" works without a change when a saved value is not in effect; a module that is not loaded has "Load now".
 - `vm.min_free_kbytes` above a tenth of the memory and `vm.nr_hugepages_mempolicy` are refused, also at start.
 - A refusal by MOS (ex. too many requests) is told in words; a failed reading is tried again; an unanswered zpool is not "no pool".
+- A status answer slower than 5 seconds no longer leaves the ZFS card empty.
 
 ## 2026.1229.1
 

@@ -43,5 +43,7 @@ on "docker run --rm -i $limits -e N=$name -e V=$version -e E=$epoch -e D=$deb $d
 		chmod 755 root/usr/bin/plugins/mos-\$N
 		find root -exec touch -h -d @\$E {} +
 		SOURCE_DATE_EPOCH=\$E DPKG_DEB_THREADS_MAX=1 dpkg-deb --root-owner-group -Zxz --build root \$D >&2
-		cat \$D'" <"$tmp/src.tar" >"dist/$deb"
+		cat \$D'" <"$tmp/src.tar" >"$tmp/$deb"
+# only a whole package goes to dist/
+mv "$tmp/$deb" "dist/$deb"
 (cd dist && md5sum "$deb" | awk '{print $1}' >"$deb.md5" && sha256sum "$deb")

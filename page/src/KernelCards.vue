@@ -86,9 +86,11 @@ const todo = computed(() => {
 const again = computed(() => unapplied(list.value, todo.value));
 let retry;
 let latest = 0; // an older answer that arrives late is dropped
+let gone = false; // the page is left: a save still running must not start reading again
 
 // every listed value, also after a change that answers with fewer; a failed reading is tried again
 async function load() {
+  if (gone) return;
   const mine = ++latest;
   clearTimeout(retry);
   try {
@@ -152,6 +154,7 @@ async function act(verb, name) {
 
 onMounted(load);
 onUnmounted(() => {
+  gone = true;
   latest += 1;
   clearTimeout(retry);
 });

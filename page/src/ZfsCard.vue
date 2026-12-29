@@ -84,6 +84,7 @@ const lost = ref(''); // of the last reading
 const done = ref('');
 let timer;
 let latest = 0; // an older answer that arrives late is dropped
+let reading = false; // one poll at a time: a slow answer must not be overtaken by the next one, again and again
 
 // untouched, the field shows the saved limit rounded: the exact one is what gets applied and checked
 const bytes = () => (edited.value ? toBytes(gib.value) : status.value.saved);
@@ -104,6 +105,7 @@ function fill() {
 
 async function load() {
   const mine = ++latest;
+  reading = true;
   try {
     const s = await run('zfs', 'status');
     if (mine !== latest) return;
@@ -112,6 +114,8 @@ async function load() {
     fill();
   } catch (e) {
     if (mine === latest) lost.value = e.message;
+  } finally {
+    reading = false;
   }
 }
 
@@ -150,7 +154,7 @@ async function save() {
 
 onMounted(() => {
   load();
-  timer = setInterval(() => { if (!saving.value) load(); }, 5000);
+  timer = setInterval(() => { if (!saving.value && !reading) load(); }, 5000);
 });
 onUnmounted(() => clearInterval(timer));
 </script>
