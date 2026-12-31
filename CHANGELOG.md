@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.101.1
 
 - The package takes its homepage, author and support link from the hub entry.
 
