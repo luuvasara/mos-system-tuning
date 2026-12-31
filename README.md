@@ -1,3 +1,5 @@
+<img src="images/system-tuning.png" alt="System Tuning icon" width="96" align="right">
+
 # System Tuning for MOS: ZFS ARC memory limit (zfs_arc_max), sysctl and kernel modules at start
 
 Set the ZFS ARC limit (zfs_arc_max), sysctl kernel values and kernel modules on a
