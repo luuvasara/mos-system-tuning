@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The package takes its homepage, author and support link from the hub entry.
+
 ## 2026.1231.2
 
 - Words in tinted boxes are written in the text colour, so that they can be read in the light theme too (orange on light orange was 2.1:1). The tint and the icon keep the colour.

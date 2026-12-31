@@ -26,7 +26,7 @@ on() { # a command, here or on the build host
 }
 
 # Each archive is made first: in a pipe a failed tar would go unnoticed.
-tar -cf "$tmp/page-src.tar" page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src --transform='s,^images/system-tuning\.png$,page/public/icon.png,' images/system-tuning.png
+tar -cf "$tmp/page-src.tar" plugins/system-tuning.json page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src --transform='s,^images/system-tuning\.png$,page/public/icon.png,' images/system-tuning.png
 on "docker run --rm -i $limits $node sh -euc 'mkdir /w; cd /w; tar x; cd page; npm ci --no-audit --no-fund >&2; npm run build >&2; tar c dist'" <"$tmp/page-src.tar" >"$tmp/page.tar"
 
 deb=$name-$version-1+mos-plugin_all.deb
