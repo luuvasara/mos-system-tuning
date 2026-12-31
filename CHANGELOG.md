@@ -1,8 +1,9 @@
 # Changelog
 
-## next
+## 2026.1231.2
 
 - Words in tinted boxes are written in the text colour, so that they can be read in the light theme too (orange on light orange was 2.1:1). The tint and the icon keep the colour.
+- The Plugins page shows a picture for the plugin instead of a one-colour symbol.
 
 ## 2026.1229.2
 
