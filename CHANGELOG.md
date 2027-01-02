@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A saved ZFS limit that no longer leaves 2 GiB of memory free, ex. after memory was taken out, is not applied at start: it is removed, ZFS decides again, and a notification says so.
+
 ## 2027.101.1
 
 - The package takes its homepage, author and support link from the hub entry.

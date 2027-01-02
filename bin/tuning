@@ -210,12 +210,35 @@ automatic() {
 	drop || die "Cannot remove $BOOTD/$NAME: the limit would come back at the next start."
 }
 
+# A saved limit the page would refuse now, ex. memory was taken out. MOS hands the file to the
+# driver at every start, so it is removed, and ZFS gets back what applies without it.
+refuse_saved() {
+	local why result
+	why="The saved ZFS cache limit of $(gib "$1") GiB is too high for this machine's $(gib "$TOTAL") GiB of memory: 2 GiB must stay free for everything else."
+	if ! drop; then
+		notify -t "$TITLE" -m "$why It could not be removed from the stick, so it would come back at the next start. Open the plugin page and choose Automatic." -p warning
+		return
+	fi
+	result="It was removed and ZFS decides again."
+	if loaded && [ "$(param)" = "$1" ]; then
+		(restore) || result="It was removed, but ZFS keeps it until the next restart."
+	fi
+	notify -t "$TITLE" -m "$why $result To have a limit, set a new one on the System Tuning page." -p warning
+}
+gib() { awk -v b="$1" 'BEGIN {printf "%.1f", b / 1073741824}'; }
+
 # at every start, install and update
 zfs_start() {
 	local v now
 	read_saved || { notify -t "$TITLE" -m "The saved ZFS cache limit cannot be read from the MOS stick." -p warning; return 1; }
 	v=$SAVED
 	[ "$v" != 0 ] || return 0
+	limits
+	# a little slack: a new kernel may report some MiB less memory than when the limit was set
+	if [ "$v" -gt $((MAX + GIB / 4)) ]; then
+		refuse_saved "$v"
+		return 1
+	fi
 	put "$ETCD/$NAME" "$v" || echo "Cannot write $ETCD/$NAME." >&2
 	loaded || return 0
 	now=$(param)

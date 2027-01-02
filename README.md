@@ -46,6 +46,8 @@ ZFS may use most of the memory for its cache, which virtual machines and contain
   [Proxmox VE guide](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#sysadmin_zfs_limit_memory_usage).
 - Refused: a value at or below ZFS's minimum (normally 1/32 of the memory; ZFS 2.4 ignores such a value without an error),
   and a value that leaves less than 2 GiB for everything else.
+- Checked again at every start: a saved limit that no longer leaves 2 GiB, ex. after memory was taken out, is not applied.
+  It is removed, ZFS decides again, and one notification says so.
 - Too low a limit means more reads from the disks: slower, and the disks spin up more. No data is lost.
 - Lowering the limit does not empty the cache at once. The
   [OpenZFS manual](https://openzfs.github.io/openzfs-docs/man/v2.4/4/zfs.4.html) says it shrinks only under memory

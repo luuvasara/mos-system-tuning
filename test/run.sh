@@ -436,6 +436,28 @@ is "kmod: ours comes after zfs.conf" "$(order)" "zfs_arc_max=1 zfs_arc_max=2 "
 mv "$T/conf/zz-mos-system-tuning.conf" "$T/conf/aa.conf"
 is "kmod, control: an earlier name comes first" "$(order)" "zfs_arc_max=2 zfs_arc_max=1 "
 
+# memory was taken out: a saved limit the page would refuse is not applied
+small() { printf 'MemTotal:       %s kB\nMemAvailable:   %s kB\n' $((16 * 1048576)) $((8 * 1048576)) >"$R/proc/meminfo"; }
+machine
+run zfs set $((15 * G))
+small
+echo 0 >"$P" && setk c_max $((15 * G))
+run start
+is "too high for the memory: not applied, removed, told once" "$(param) $([ -e "$OWN" ] || [ -e "$ETC" ] && echo file || echo none) $(grep -c 'too high' "$T/notified")" "0 none 1"
+run start
+is "and not told again" "$(grep -c 'too high' "$T/notified")" 1
+machine
+run zfs set $((15 * G))
+small # the driver took it from the file at this start
+run start
+is "too high and already taken by the driver: ZFS's default again" "$(param) $(cmax)" "0 $((15 * G))"
+machine
+run zfs set $((14 * G))
+small
+printf 'MemTotal:       %s kB\nMemAvailable:   %s kB\n' $((16 * 1048576 - 65536)) $((8 * 1048576)) >"$R/proc/meminfo"
+run start
+is "a few MiB less than when it was set: kept" "$([ -e "$OWN" ] && echo kept) $([ -e "$T/notified" ] && echo told || echo quiet)" "kept quiet"
+
 # The name is chosen in page/plugin.config.js; the files that must repeat it agree.
 name=$(sed -n "s/^ *name: '\([a-z0-9-]*\)',$/\1/p" page/plugin.config.js)
 title=$(sed -n "s/^ *displayName: '\([A-Za-z0-9 ]*\)',$/\1/p" page/plugin.config.js)
