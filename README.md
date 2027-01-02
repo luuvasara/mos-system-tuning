@@ -6,6 +6,10 @@ Set the ZFS ARC limit (zfs_arc_max), sysctl kernel values and kernel modules on 
 [MOS](https://github.com/mos-nas/mos-releases) NAS server, from a page in MOS. MOS 0.6.4 has no page for these. Each stays
 as MOS has it until you set it, and what you set is kept over restarts.
 
+## Why this plugin
+
+ZFS may use most of the memory for its cache, which virtual machines and containers also want. Some programs also ask for a kernel value or a kernel module, for example Elasticsearch. On MOS 0.6.4 each of these means writing a file on the boot stick by hand, because there is no page for them.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
   <img src="images/screenshot-1.png" alt="ZFS cache card: memory the cache uses now, the limit, the hit rate, free memory, and the field to set a limit with a suggested value">
